@@ -26,3 +26,8 @@ disable_fieldtrial_testing_config = true
 chrome_public_manifest_package = "org.velabrowser.android"
 android_override_version_code = "100005"
 android_override_version_name = "0.1.0-dev"
+
+# Avoid unavailable profile data and reduce peak linker memory on CI.
+v8_enable_builtins_optimization = false
+chrome_pgo_phase = 0
+use_thin_lto = false
