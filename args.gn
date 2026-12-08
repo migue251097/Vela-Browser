@@ -35,3 +35,7 @@ use_thin_lto = false
 # Make the build resumable: Ninja state is banked between hosted runners.
 use_siso = false
 cc_wrapper = "/usr/local/bin/vela_atomic_cc"
+
+# Use Chromium Jumbo/Unity builds to reduce full-build C++ compile time.
+use_jumbo_build = true
+jumbo_file_merge_limit = 50
