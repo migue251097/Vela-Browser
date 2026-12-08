@@ -31,3 +31,7 @@ android_override_version_name = "0.1.0-dev"
 v8_enable_builtins_optimization = false
 chrome_pgo_phase = 0
 use_thin_lto = false
+
+# Make the build resumable: Ninja state is banked between hosted runners.
+use_siso = false
+cc_wrapper = "/usr/local/bin/vela_atomic_cc"
