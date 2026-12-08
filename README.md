@@ -1,22 +1,40 @@
 # Vela Browser — 0.1.0-dev
 
-Navegador Android ARM64 basado en Bare Browser 2.0.10 y Chromium 158.0.8127.42. No es Google Chrome oficial. Todavía es un proyecto de desarrollo; no hay APK validado.
+Vela es un navegador Android ARM64 experimental basado en Bare Browser 2.0.10 y Chromium 158.0.8127.42. No es Google Chrome oficial y no conserva la firma de Google.
 
-## Objetivo
-Motor Chromium nativo, uBlock Origin integrado y desactivable, extensiones y paquete independiente `org.velabrowser.android`. No se incorpora el fork MicroG ni suplantación de firma. La sincronización nativa con Google Chrome Sync no está implementada y no se debe prometer como compatible.
+## Funciones previstas
 
-## Compilación remota
-La compilación se ejecuta en GitHub Actions. Como una compilación completa puede exceder las 6 horas de un runner gratuito, se usa una técnica de *build-tree banking*: se conserva el árbol Ninja (`obj`, `gen`, `.ninja_log`, `.ninja_deps`) en volúmenes SHA-256 dentro de un borrador de GitHub Release. Cada ejecución restaura ese árbol y continúa desde el último punto; al alcanzar el límite, se detiene Ninja de forma controlada, guarda el estado y despacha la siguiente ejecución.
+- Chromium nativo, sin WebView.
+- uBlock Origin completo 1.75.0 integrado desde el paquete upstream firmado. Se puede activar, desactivar o quitar desde la administración de extensiones.
+- Extensiones de Chromium Desktop Android.
+- Integración experimental de cuentas y tokens MicroG para intentar habilitar Chrome Sync.
+- Paquete independiente: `org.velabrowser.android`.
 
-El mecanismo de persistencia y el wrapper de escritura atómica están adaptados de AEGIS-BROWSER bajo BSD-3-Clause; ver `licenses/AEGIS-BUILD-INFRA.txt`.
+## Estado de la integración MicroG
+
+Se está portando a Chromium 158 la implementación de cuenta/token y reconciliación de identidad publicada en [halsbox/bare-browser-microg](https://github.com/halsbox/bare-browser-microg) (parches 0130/0131), con ajustes propios para los cambios de API de Chromium 158 y para los servicios GCM que Bare 2.0.10 elimina.
+
+El objetivo inicial es probar ReVanced MicroG (`app.revanced.android.gms`) y MicroG-RE (`org.microg.gms`). La compatibilidad con el Samsung Galaxy A33 sin root todavía no está comprobada. **No se debe considerar que Google Sync funciona hasta completar una compilación y verificar inicio de sesión, sincronización y persistencia tras reiniciar el teléfono.**
+
+El APK seguirá siendo una aplicación de terceros. No tendrá la firma oficial de Chrome, y Google puede bloquear o revocar el acceso a los servicios usados por esta integración. Las credenciales OAuth incluidas son públicas y están embebidas en el APK; no son credenciales privadas del usuario.
+
+## Compilación
+
+La compilación se ejecuta en GitHub Actions. Como Chromium puede superar el límite de tiempo de un runner, se conserva el árbol Ninja entre ejecuciones para reanudar el trabajo. La integración MicroG se aplica después de la serie de parches fijada de Bare y antes de generar Ninja.
+
+Antes de generar un APK instalable se exige:
+1. Validación del port contra los archivos fuente exactos de Chromium 158.
+2. Compilación ARM64 completa.
+3. Verificación de firma, paquete y hash del APK.
+4. Pruebas en Android: arranque, navegación, uBlock, login, Sync y persistencia de sesión.
 
 ## Fuentes fijadas
+
 - Bare Browser: `v2.0.10`, commit `a0765154d82db7a521e22774a4ad6c4143543582`.
 - Chromium: `52bdd21723d5db0c9ab11716d38feac74828cf84` (158.0.8127.42).
-- uBlock Origin: `1.75.0`, incluido como extensión firmada upstream.
+- uBlock Origin: `1.75.0`.
+- MicroG account/token port: [halsbox/bare-browser-microg](https://github.com/halsbox/bare-browser-microg), adaptado para esta base.
 
-## Seguridad y estado
-No se debe instalar como navegador principal hasta validar el APK, verificar firma y hash, revisar permisos y tráfico, probar el bloqueo y comprobar que no haya regresiones de cookies o contraseñas. La primera compilación de desarrollo usará una clave de firma temporal: las futuras actualizaciones podrían requerir desinstalar la versión anterior. No se ha implementado Google Sync nativo.
+## Seguridad y licencias
 
-## Licencias
-Chromium, Bare Browser y uBlock Origin conservan sus licencias originales. La receta de compilación y las modificaciones propias de Vela se publican en este repositorio.
+No instalar como navegador principal hasta completar las pruebas. La firma de desarrollo no es la firma de Google ni una firma de actualización oficial de Chrome. Chromium, Bare Browser, uBlock Origin y el código MicroG conservan sus licencias y atribuciones originales.
