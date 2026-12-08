@@ -1,7 +1,7 @@
 name: Vela resumable Chromium build
 on:
   push:
-    branches: [main]
+    branches: [main, feature/microg-sync-158]
     paths:
       - .github/workflows/build-resumable.yml
       - args.gn
