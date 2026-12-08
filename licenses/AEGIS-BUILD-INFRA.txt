@@ -1,0 +1,4 @@
+Build-tree banking and atomic compiler wrapper adapted from AEGIS-BROWSER by The Aegis Browser Authors.
+Copyright 2026 The Aegis Browser Authors. Redistribution and use in source and binary forms, with or without modification, are permitted provided that source redistributions retain this notice and disclaimer, and binary redistributions reproduce them in documentation/materials. Neither the name of the copyright holder nor contributors may endorse derived products without prior written permission. THE SOFTWARE IS PROVIDED "AS IS", WITHOUT EXPRESS OR IMPLIED WARRANTIES; IN NO EVENT SHALL THE COPYRIGHT HOLDER OR CONTRIBUTORS BE LIABLE FOR DAMAGES ARISING FROM USE.
+Original repository: https://github.com/abdul-mateen-14/AEGIS-BROWSER
+The Aegis Browser build-infrastructure code is used here under its BSD-3-Clause license. Chromium, Bare Browser and uBlock Origin retain their own licenses.
