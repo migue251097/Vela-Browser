@@ -4,6 +4,8 @@ on:
     branches: [main]
     paths:
       - .github/workflows/build.yml
+      - args.gn
+      - scripts/build.sh
   workflow_dispatch:
 permissions:
   contents: read
@@ -38,7 +40,7 @@ jobs:
             echo "::error::Insufficient free disk for the current build recipe. Incremental checkpointing is not yet implemented."
             exit 1
           fi
-      - name: Try pinned ARM64 build
+      - name: Try pinned ARM64 build without PGO
         env:
           VELA_WORK: /home/runner/vela-work
         run: bash scripts/build.sh
