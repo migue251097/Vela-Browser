@@ -41,6 +41,7 @@ git apply --index "$WORK/bare"/patches/*.patch
 mkdir -p chrome/browser/resources/bare
 cp "$WORK/bare/third_party/ublock_origin/uBlockOrigin-1.75.0.crx" chrome/browser/resources/bare/ublock_origin.crx
 python3 "$ROOT/scripts/brand.py" "$PWD"
+python3 "$ROOT/scripts/apply-microg.py" "$PWD"
 git diff --check
 git diff --cached --check
 
