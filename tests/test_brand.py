@@ -15,3 +15,10 @@ class TestBrand(unittest.TestCase):
     def test_idempotent(self):
         src='<message name="IDS_PRODUCT_NAME">Vela</message><message name="IDS_SHORT_PRODUCT_NAME">Vela</message>'
         self.assertEqual(brand(src),src)
+
+    def test_conditional_product_variants(self):
+        src='<if expr="testing"><message name="IDS_PRODUCT_NAME">\n            Google Chrome for Testing\n          </message></if><if expr="normal"><message name="IDS_PRODUCT_NAME">Bare Browser</message></if><message name="IDS_SHORT_PRODUCT_NAME">Chrome</message><message name="IDS_SHORT_PRODUCT_NAME">Chromium</message>'
+        result=brand(src)
+        self.assertEqual(result.count('>Vela</message>'),3)
+        self.assertIn('\n            Vela\n          </message>',result)
+        self.assertEqual(brand(result),result)
