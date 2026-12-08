@@ -10,12 +10,12 @@ def brand(text):
         pattern = r'(<message\b[^>]*\bname="' + name + r'"[^>]*>)([^<]*)(</message>)'
         def replace(m):
             value=m.group(2)
-            if value.strip() not in ('Chromium', 'Bare', 'Bare Browser', 'Vela'):
+            if value.strip() not in ('Chromium', 'Bare', 'Bare Browser', 'Vela', 'Google Chrome for Testing', 'Chrome for Testing', 'Google Chrome', 'Chrome'):
                 raise ValueError(f'Unexpected value of {name}: {value!r}')
             return m.group(1)+re.sub(r'\S(?:.*?\S)?(?=\s*$)', 'Vela', value, count=1, flags=re.S)+m.group(3)
         text,n=re.subn(pattern,replace,text)
-        if n!=1:
-            raise ValueError(f'Expected exactly one {name}, got {n}')
+        if n<1:
+            raise ValueError(f'Expected at least one {name}, got {n}')
     return text
 
 if __name__=='__main__':
