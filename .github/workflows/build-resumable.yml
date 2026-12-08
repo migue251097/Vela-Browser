@@ -84,6 +84,11 @@ jobs:
         if: env.BUILD_DONE != '1'
         timeout-minutes: 35
         run: bash scripts/bank.sh save android "$VELA_WORK/chromium/src" Vela
+      - name: Stop after banking a stalled Ninja build for diagnosis
+        if: env.BUILD_REASON == 'stalled'
+        run: |
+          echo "::error::Ninja made no completed progress for 45 minutes. The incremental tree has been saved; inspect the captured process and resource diagnostics before retrying."
+          exit 1
       - name: Fail visibly on a real compiler error
         if: env.BUILD_REASON == 'error'
         run: |
