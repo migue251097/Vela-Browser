@@ -33,7 +33,9 @@ git diff --cached --check
 mkdir -p out/Vela
 cp "$ROOT/args.gn" out/Vela/args.gn
 gn gen out/Vela
-autoninja -C out/Vela chrome_public_apk
+df -h .
+free -h
+autoninja -C out/Vela -j 4 chrome_public_apk
 mkdir -p "$ROOT/output"
 cp out/Vela/apks/ChromePublic.apk "$ROOT/output/Vela-0.1.0-dev-NOT-RELEASE.apk"
 (cd "$ROOT/output" && sha256sum Vela-0.1.0-dev-NOT-RELEASE.apk > BUILD.sha256)
