@@ -111,13 +111,13 @@ jobs:
           unzip -l output/Vela-0.1.0-dev-arm64.apk | grep -i "ublock_origin" | head -5 | tee output/UBLOCK-CHECK.txt
           sha256sum output/Vela-0.1.0-dev-arm64.apk > output/SHA256SUMS.txt
           cat > output/BUILD-NOTES.txt <<'NOTES'
-Vela Browser 0.1.0-dev — ARM64
-Based on Bare Browser 2.0.10 / Chromium 158.0.8127.42.
-uBlock Origin 1.75.0 is bundled from the upstream signed CRX.
-This is a development build, not a security-audited release.
-The signing key is temporary for this CI run; later builds will not update it in place.
-Native Google Chrome Sync is not implemented.
-NOTES
+          Vela Browser 0.1.0-dev — ARM64
+          Based on Bare Browser 2.0.10 / Chromium 158.0.8127.42.
+          uBlock Origin 1.75.0 is bundled from the upstream signed CRX.
+          This is a development build, not a security-audited release.
+          The signing key is temporary for this CI run; later builds will not update it in place.
+          Native Google Chrome Sync is not implemented.
+          NOTES
           cat output/SHA256SUMS.txt >> "$GITHUB_STEP_SUMMARY"
           cat output/PACKAGE.txt >> "$GITHUB_STEP_SUMMARY"
       - name: Upload verified development APK
