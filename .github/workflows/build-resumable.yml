@@ -10,6 +10,8 @@ on:
       - scripts/atomic_cc.c
       - scripts/restamp.sh
       - scripts/prepare-resumable.sh
+      - scripts/apply-microg.py
+      - patches/microg/**
       - scripts/compile-resumable.sh
   workflow_dispatch:
 permissions:
@@ -35,6 +37,7 @@ jobs:
         run: |
           set -euo pipefail
           python3 -m unittest discover -s tests -v
+          python3 -m py_compile scripts/apply-microg.py
           bash -n scripts/build.sh scripts/bank.sh scripts/restamp.sh scripts/prepare-resumable.sh scripts/compile-resumable.sh
           gcc -O2 -Wall -Wextra -o /tmp/vela_atomic_cc scripts/atomic_cc.c
           /tmp/vela_atomic_cc echo "atomic wrapper smoke test OK"
@@ -70,7 +73,7 @@ jobs:
           set -euo pipefail
           BASE=52bdd21723d5db0c9ab11716d38feac74828cf84
           BARE=a0765154d82db7a521e22774a4ad6c4143543582
-          KEY=$( { printf '%s\n' "$BASE" "$BARE"; sha256sum args.gn scripts/brand.py; } | sha256sum | cut -c1-16)
+          KEY=$( { printf '%s\n' "$BASE" "$BARE"; sha256sum args.gn scripts/brand.py scripts/prepare-resumable.sh scripts/apply-microg.py patches/microg/MicroGAccountManagerDelegate.java patches/microg/AndroidManifest-metadata.xml; } | sha256sum | cut -c1-16)
           echo "VELA_BUILD_KEY=$KEY" >> "$GITHUB_ENV"
           echo "Build bank key: $KEY" >> "$GITHUB_STEP_SUMMARY"
       - name: Fetch sources, restore build tree, apply Bare patches and generate Ninja files
@@ -90,7 +93,7 @@ jobs:
         if: env.BUILD_REASON == 'cap'
         run: |
           set -euo pipefail
-          gh workflow run build-resumable.yml --ref main
+          gh workflow run build-resumable.yml --ref "$GITHUB_REF_NAME"
           echo "Partial build saved. The next runner has been dispatched." >> "$GITHUB_STEP_SUMMARY"
       - name: Sign and verify development APK
         if: env.BUILD_DONE == '1'
@@ -119,7 +122,8 @@ jobs:
           uBlock Origin 1.75.0 is bundled from the upstream signed CRX.
           This is a development build, not a security-audited release.
           The signing key is temporary for this CI run; later builds will not update it in place.
-          Native Google Chrome Sync is not implemented.
+          Experimental MicroG-backed Google Sync is included but has not yet been validated on a target device.
+          It requires a compatible MicroG GmsCore installation; this is not official Chrome and does not use Google's Chrome signing key.
           NOTES
           cat output/SHA256SUMS.txt >> "$GITHUB_STEP_SUMMARY"
           cat output/PACKAGE.txt >> "$GITHUB_STEP_SUMMARY"
