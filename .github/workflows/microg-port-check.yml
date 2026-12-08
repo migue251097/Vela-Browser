@@ -44,6 +44,19 @@ jobs:
           fetch chrome/browser/signin/services/android/java/src/org/chromium/chrome/browser/signin/services/SigninManagerImpl.java
           fetch components/signin/core/browser/account_reconcilor.cc
           fetch components/signin/internal/identity_manager/account_tracker_service.cc
+
+          # Reproduce the two pinned Bare manifest changes that remove GCM and
+          # add Bare's own push-distributor query/receiver. The MicroG port must
+          # restore Sync without undoing the unrelated Bare push implementation.
+          BARE="a0765154d82db7a521e22774a4ad6c4143543582"
+          curl --fail --silent --show-error --location \
+            "https://raw.githubusercontent.com/BareBrowser/bare-browser/$BARE/patches/0000007.patch" \
+            -o "$RUNNER_TEMP/bare-0000007.patch"
+          curl --fail --silent --show-error --location \
+            "https://raw.githubusercontent.com/BareBrowser/bare-browser/$BARE/patches/0000176.patch" \
+            -o "$RUNNER_TEMP/bare-0000176.patch"
+          git -C "$SRC" apply --include=chrome/android/java/AndroidManifest.xml "$RUNNER_TEMP/bare-0000007.patch"
+          git -C "$SRC" apply --include=chrome/android/java/AndroidManifest.xml "$RUNNER_TEMP/bare-0000176.patch"
           echo "SRC=$SRC" >> "$GITHUB_ENV"
 
       - name: Apply the port twice to prove clean application and idempotence
