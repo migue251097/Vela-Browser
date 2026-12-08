@@ -1,0 +1,20 @@
+name: Validate Vela source
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  validate:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+      - name: Test source overlay
+        run: |
+          python3 -m unittest discover -s tests -v
+          bash -n scripts/build.sh
+      - name: Report baseline runner resources
+        run: |
+          df -h /
+          free -h
