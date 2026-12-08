@@ -182,15 +182,18 @@ def main():
             </intent-filter>
         </receiver>
 """
-    if services or receivers:
+    if services:
         insert_before_once(
-            manifest, notification_service, services + receivers,
-            "ReVancedInstanceIdReceiver", "MicroG GCM service declarations"
+            manifest, notification_service, services,
+            'android:name="org.chromium.chrome.browser.services.gcm.ChromeGcmListenerService"',
+            "MicroG GCM service declarations",
         )
-        # If only services were missing but the receiver block already existed,
-        # insert_before_once uses the receiver marker. Handle that rare partial state.
-        if services and not receivers and "ChromeGcmListenerService" not in read(manifest):
-            raise SystemExit("MicroG GCM service insertion did not complete")
+    if receivers:
+        insert_before_once(
+            manifest, notification_service, receivers,
+            "ReVancedInstanceIdReceiver",
+            "MicroG GCM receiver declarations",
+        )
 
     # 3. Supply the public Chrome package identity hints consumed by supported
     #    MicroG builds. The app itself remains org.velabrowser.android.
