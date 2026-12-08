@@ -285,6 +285,21 @@ STAMPEOF
   fi
   log "src tree stamped @$SRC_EPOCH; banked outputs keep their banked mtimes (v6 contract)"
 
+  # Refresh Git's cached stat data after source mtimes are normalized.
+  # Bare patch 0000001 uses --index and touches these two paths; without this
+  # refresh Git can reject unchanged worktree files as out of sync with index.
+  PATCH_INDEX_PATHS=(
+    "components/signin/public/android/BUILD.gn"
+    "components/signin/public/android/java/src/org/chromium/components/signin/NullAccountManagerDelegate.java"
+  )
+  if git -C "$SRC_DIR" update-index --refresh -- "${PATCH_INDEX_PATHS[@]}" >/dev/null 2>&1; then
+    log "Git index stat data refreshed for Bare patch targets"
+  else
+    log "ERROR: Bare patch targets differ from the index after source restore"
+    git -C "$SRC_DIR" status --short -- "${PATCH_INDEX_PATHS[@]}" || true
+    exit 1
+  fi
+
   EDGES=$(wc -l < "$OUT_DIR/.ninja_log" 2>/dev/null || echo 0)
   log "restored: $(du -sh "$OUT_DIR/obj" | cut -f1) obj, $(du -sh "$OUT_DIR/gen" 2>/dev/null | cut -f1) gen, ~$EDGES banked edges"
   echo "AEGIS-RESTORE flavor=$FLAVOR gen=$RESTORED_GEN edges=$EDGES"
