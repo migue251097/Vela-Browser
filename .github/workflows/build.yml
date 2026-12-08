@@ -1,0 +1,46 @@
+name: Experimental Chromium build
+on:
+  push:
+    branches: [main]
+    paths:
+      - .github/workflows/build.yml
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: vela-experimental-build
+  cancel-in-progress: false
+jobs:
+  build:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 350
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+      - name: Validate source
+        run: |
+          python3 -m unittest discover -s tests -v
+          bash -n scripts/build.sh
+      - name: Reclaim unused tools on disposable hosted runner
+        run: |
+          set -euo pipefail
+          sudo rm -rf /usr/share/dotnet /usr/local/lib/android /opt/ghc /usr/local/.ghcup
+          if [[ -n "${AGENT_TOOLSDIRECTORY:-}" && "$AGENT_TOOLSDIRECTORY" == /opt/hostedtoolcache ]]; then
+            sudo rm -rf "$AGENT_TOOLSDIRECTORY"
+          fi
+          sudo apt-get clean
+          df -h /
+          free -h
+      - name: Resource guard
+        run: |
+          set -euo pipefail
+          free_kb=$(df -Pk "$HOME" | awk 'END {print $4}')
+          if (( free_kb < 100*1024*1024 )); then
+            echo "::error::Insufficient free disk for the current build recipe. Incremental checkpointing is not yet implemented."
+            exit 1
+          fi
+      - name: Try pinned ARM64 build
+        env:
+          VELA_WORK: /home/runner/vela-work
+        run: bash scripts/build.sh
+      - name: Record development output hash
+        run: cat output/BUILD.sha256 >> "$GITHUB_STEP_SUMMARY"
