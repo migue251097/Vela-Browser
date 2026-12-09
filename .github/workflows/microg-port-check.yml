@@ -61,7 +61,8 @@ jobs:
 
       - name: Apply the port twice to prove clean application and idempotence
         run: |
-          python3 -m py_compile scripts/apply-microg.py
+          python3 -m py_compile scripts/apply-microg.py scripts/restore-account-ui.py
+          python3 -m unittest tests/test_restore_sync_surfaces.py -v
           python3 scripts/apply-microg.py "$SRC"
           python3 scripts/apply-microg.py "$SRC"
 
