@@ -1,41 +1,32 @@
 name: Vela resumable Chromium build
 on:
-  push:
-    branches: [main, feature/microg-sync-158]
-    paths:
-      - .github/workflows/build-resumable.yml
-      - args.gn
-      - scripts/brand.py
-      - scripts/bank.sh
-      - scripts/atomic_cc.c
-      - scripts/restamp.sh
-      - scripts/prepare-resumable.sh
-      - scripts/apply-microg.py
-      - scripts/restore-account-ui.py
-      - patches/microg/**
-      - scripts/compile-resumable.sh
   workflow_dispatch:
+    inputs:
+      mode:
+        description: "Check the signing setup only, or explicitly package one development APK"
+        type: choice
+        options:
+          - signing-check
+          - package
+        default: signing-check
+        required: true
 permissions:
   contents: write
   actions: write
 concurrency:
-  group: vela-resumable-build
+  group: vela-android-build
   cancel-in-progress: false
 jobs:
-  build:
-    if: github.event_name == 'workflow_dispatch' || !contains(github.event.head_commit.message, '[compile-trusted-vault]')
+  signing-preflight:
+    permissions:
+      contents: read
     runs-on: ubuntu-24.04
-    timeout-minutes: 350
-    env:
-      GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-      VELA_WORK: /home/runner/vela-work
-      WANT_CHROMIUM_TAG: 52bdd21723d5db0c9ab11716d38feac74828cf84
-      AEGIS_HEAD_SHA: ${{ github.sha }}
+    timeout-minutes: 5
+    outputs:
+      sha256: ${{ steps.signer.outputs.sha256 }}
     steps:
-      - name: Start job clock
-        run: echo "JOB_START=$(date +%s)" >> "$GITHUB_ENV"
-      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
-      - name: Require persistent Android signing credentials
+      - name: Verify persistent Android signing credentials
+        id: signer
         env:
           VELA_SIGNING_KEYSTORE_B64: ${{ secrets.VELA_SIGNING_KEYSTORE_B64 }}
           VELA_SIGNING_STORE_PASSWORD: ${{ secrets.VELA_SIGNING_STORE_PASSWORD }}
@@ -52,14 +43,31 @@ jobs:
             echo "::error::Missing persistent signing secrets: ${missing[*]}. See docs/ANDROID_SIGNING.md. Stopping before Chromium compilation."
             exit 1
           fi
+          umask 077
           KEYSTORE="$RUNNER_TEMP/vela-signing-check.jks"
           CSR="$RUNNER_TEMP/vela-signing-check.csr"
           trap 'rm -f "$KEYSTORE" "$CSR"' EXIT
           printf '%s' "$VELA_SIGNING_KEYSTORE_B64" | base64 --decode > "$KEYSTORE"
-          keytool -list -keystore "$KEYSTORE" -storepass "$VELA_SIGNING_STORE_PASSWORD" -alias "$VELA_SIGNING_KEY_ALIAS" >/dev/null
-          keytool -certreq -keystore "$KEYSTORE" -storepass "$VELA_SIGNING_STORE_PASSWORD" -keypass "$VELA_SIGNING_KEY_PASSWORD" -alias "$VELA_SIGNING_KEY_ALIAS" -file "$CSR" >/dev/null
-          rm -f "$KEYSTORE" "$CSR"
-
+          keytool -list -keystore "$KEYSTORE" -storepass:env VELA_SIGNING_STORE_PASSWORD -alias "$VELA_SIGNING_KEY_ALIAS" >/dev/null
+          keytool -certreq -keystore "$KEYSTORE" -storepass:env VELA_SIGNING_STORE_PASSWORD -keypass:env VELA_SIGNING_KEY_PASSWORD -alias "$VELA_SIGNING_KEY_ALIAS" -file "$CSR" >/dev/null
+          fingerprint=$(keytool -exportcert -keystore "$KEYSTORE" -storepass:env VELA_SIGNING_STORE_PASSWORD -alias "$VELA_SIGNING_KEY_ALIAS" | sha256sum | cut -d " " -f1)
+          [[ "$fingerprint" =~ ^[0-9a-f]{64}$ ]]
+          echo "sha256=$fingerprint" >> "$GITHUB_OUTPUT"
+          echo "Signing certificate SHA-256: $fingerprint" >> "$GITHUB_STEP_SUMMARY"
+  build:
+    if: inputs.mode == 'package'
+    needs: signing-preflight
+    runs-on: ubuntu-24.04
+    timeout-minutes: 350
+    env:
+      GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+      VELA_WORK: /home/runner/vela-work
+      WANT_CHROMIUM_TAG: 52bdd21723d5db0c9ab11716d38feac74828cf84
+      AEGIS_HEAD_SHA: ${{ github.sha }}
+    steps:
+      - name: Start job clock
+        run: echo "JOB_START=$(date +%s)" >> "$GITHUB_ENV"
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
       - name: Validate scripts and source overlay
         run: |
           set -euo pipefail
@@ -105,6 +113,15 @@ jobs:
           echo "Build bank key: $KEY" >> "$GITHUB_STEP_SUMMARY"
       - name: Fetch sources, restore build tree, apply Bare patches and generate Ninja files
         run: bash scripts/prepare-resumable.sh
+      - name: Refuse to compile without a usable incremental build tree
+        shell: bash
+        run: |
+          set -euo pipefail
+          out="$VELA_WORK/chromium/src/out/Vela"
+          if [[ ! -d "$out/obj" || ! -d "$out/gen" || ! -s "$out/.ninja_deps" || ! -s "$out/.ninja_log" || "$(head -n1 "$out/.ninja_log")" != '# ninja log v6' ]]; then
+            echo "::error::The incremental backup is missing or unusable. No clean build was started."
+            exit 1
+          fi
       - name: Compile until complete or runner time reserve
         run: bash scripts/compile-resumable.sh
       - name: Save partial Ninja tree to private draft release assets
@@ -125,11 +142,17 @@ jobs:
         if: env.BUILD_REASON == 'cap'
         run: |
           set -euo pipefail
-          gh workflow run build-resumable.yml --ref "$GITHUB_REF_NAME"
+          head_sha=$(gh api "repos/$GITHUB_REPOSITORY/git/ref/heads/$GITHUB_REF_NAME" --jq .object.sha)
+          if [[ "$head_sha" != "$GITHUB_SHA" ]]; then
+            echo "::error::Branch moved. Preserved the backup; refusing to package a different revision."
+            exit 1
+          fi
+          gh workflow run build-resumable.yml --ref "$GITHUB_REF_NAME" -f mode=package
           echo "Partial build saved. The next runner has been dispatched." >> "$GITHUB_STEP_SUMMARY"
       - name: Sign and verify development APK
         if: env.BUILD_DONE == '1'
         env:
+          VELA_EXPECTED_SIGNER_SHA256: ${{ needs.signing-preflight.outputs.sha256 }}
           VELA_SIGNING_KEYSTORE_B64: ${{ secrets.VELA_SIGNING_KEYSTORE_B64 }}
           VELA_SIGNING_STORE_PASSWORD: ${{ secrets.VELA_SIGNING_STORE_PASSWORD }}
           VELA_SIGNING_KEY_ALIAS: ${{ secrets.VELA_SIGNING_KEY_ALIAS }}
@@ -143,23 +166,29 @@ jobs:
           ZIPALIGN="$BUILD_TOOLS/zipalign"
           APKSIGNER="$BUILD_TOOLS/apksigner"
           AAPT="$BUILD_TOOLS/aapt"
+          umask 077
           KEYSTORE="$RUNNER_TEMP/vela-signing.jks"
           trap 'rm -f "$KEYSTORE" /tmp/vela-aligned.apk' EXIT
           printf '%s' "$VELA_SIGNING_KEYSTORE_B64" | base64 --decode > "$KEYSTORE"
-          keytool -list -keystore "$KEYSTORE" -storepass "$VELA_SIGNING_STORE_PASSWORD" -alias "$VELA_SIGNING_KEY_ALIAS" >/dev/null
+          keytool -list -keystore "$KEYSTORE" -storepass:env VELA_SIGNING_STORE_PASSWORD -alias "$VELA_SIGNING_KEY_ALIAS" >/dev/null
           mkdir -p output
           "$ZIPALIGN" -f -P 16 4 "$APK_IN" /tmp/vela-aligned.apk
-          "$APKSIGNER" sign --ks "$KEYSTORE" --ks-key-alias "$VELA_SIGNING_KEY_ALIAS" --ks-pass "pass:$VELA_SIGNING_STORE_PASSWORD" --key-pass "pass:$VELA_SIGNING_KEY_PASSWORD" --out output/Vela-0.1.1-dev-arm64.apk /tmp/vela-aligned.apk
+          "$APKSIGNER" sign --ks "$KEYSTORE" --ks-key-alias "$VELA_SIGNING_KEY_ALIAS" --ks-pass env:VELA_SIGNING_STORE_PASSWORD --key-pass env:VELA_SIGNING_KEY_PASSWORD --out output/Vela-0.1.1-dev-arm64.apk /tmp/vela-aligned.apk
           "$APKSIGNER" verify --verbose --print-certs output/Vela-0.1.1-dev-arm64.apk | tee output/SIGNING-CERT.txt
-          "$AAPT" dump badging output/Vela-0.1.1-dev-arm64.apk | head -1 | tee output/PACKAGE.txt
-          grep -q "org.velabrowser.android" output/PACKAGE.txt
-          unzip -l output/Vela-0.1.1-dev-arm64.apk | grep -i "ublock_origin" | head -5 | tee output/UBLOCK-CHECK.txt
+          apk_signer=$(awk '/certificate SHA-256 digest:/ {print tolower($NF)}' output/SIGNING-CERT.txt | sort -u)
+          test "$apk_signer" = "$VELA_EXPECTED_SIGNER_SHA256"
+          "$AAPT" dump badging output/Vela-0.1.1-dev-arm64.apk > "$RUNNER_TEMP/vela-badging.txt"
+          grep -E "^package: name='org[.]velabrowser[.]android' " "$RUNNER_TEMP/vela-badging.txt" > output/PACKAGE.txt
+          grep -E "^native-code:.*'arm64-v8a'" "$RUNNER_TEMP/vela-badging.txt" > output/ARCHITECTURE.txt
+          unzip -Z1 output/Vela-0.1.1-dev-arm64.apk > "$RUNNER_TEMP/vela-apk-files.txt"
+          grep -im 5 'ublock_origin' "$RUNNER_TEMP/vela-apk-files.txt" > output/UBLOCK-CHECK.txt
           sha256sum output/Vela-0.1.1-dev-arm64.apk > output/SHA256SUMS.txt
           cat > output/BUILD-NOTES.txt <<'NOTES'
           Vela Browser 0.1.1-dev — ARM64
           Based on Bare Browser 2.0.10 / Chromium 158.0.8127.42.
           uBlock Origin 1.75.0 is bundled from the upstream signed CRX.
           This is a development build, not a security-audited release.
+          Build checks do not validate Google sign-in or Sync on a phone.
           APKs are signed with the persistent Vela keystore configured in GitHub Actions secrets.
           Future builds can update this installation only while the same keystore and alias are retained.
           Experimental MicroG-backed Google Sync requires a compatible GmsCore installation; this is not official Chrome and does not use Google's Chrome signing key.
