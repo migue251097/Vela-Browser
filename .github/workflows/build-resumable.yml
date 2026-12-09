@@ -52,10 +52,12 @@ jobs:
             exit 1
           fi
           KEYSTORE="$RUNNER_TEMP/vela-signing-check.jks"
-          trap 'rm -f "$KEYSTORE"' EXIT
+          CSR="$RUNNER_TEMP/vela-signing-check.csr"
+          trap 'rm -f "$KEYSTORE" "$CSR"' EXIT
           printf '%s' "$VELA_SIGNING_KEYSTORE_B64" | base64 --decode > "$KEYSTORE"
           keytool -list -keystore "$KEYSTORE" -storepass "$VELA_SIGNING_STORE_PASSWORD" -alias "$VELA_SIGNING_KEY_ALIAS" >/dev/null
-          rm -f "$KEYSTORE"
+          keytool -certreq -keystore "$KEYSTORE" -storepass "$VELA_SIGNING_STORE_PASSWORD" -keypass "$VELA_SIGNING_KEY_PASSWORD" -alias "$VELA_SIGNING_KEY_ALIAS" -file "$CSR" >/dev/null
+          rm -f "$KEYSTORE" "$CSR"
 
       - name: Validate scripts and source overlay
         run: |
