@@ -34,7 +34,15 @@ gclient runhooks
 echo "=== Restore the previous incremental build tree, if present ==="
 export WANT_CHROMIUM_TAG="$BASE"
 export AEGIS_HEAD_SHA="$GITHUB_SHA"
-bash "$ROOT/scripts/bank.sh" restore android "$PWD" Vela
+# Prefer this revision's bank. The previous build used identical pinned
+# Chromium/Bare sources, so its checked partial outputs are a one-time seed.
+# Keep its release separate, and invalidate every edited source below.
+NEW_BANK=$(gh api "repos/$GITHUB_REPOSITORY/releases?per_page=100" --jq '.[] | select(.draft and .tag_name=="banking-android-'"$VELA_BUILD_KEY"'") | .id')
+if [[ -n "$NEW_BANK" ]]; then
+    bash "$ROOT/scripts/bank.sh" restore android "$PWD" Vela
+else
+    VELA_BUILD_KEY=b1d2e27278981016 bash "$ROOT/scripts/bank.sh" restore android "$PWD" Vela
+fi
 
 echo "=== Apply pinned Bare patches and uBlock Origin ==="
 git apply --index "$WORK/bare"/patches/*.patch
@@ -42,11 +50,19 @@ mkdir -p chrome/browser/resources/bare
 cp "$WORK/bare/third_party/ublock_origin/uBlockOrigin-1.75.0.crx" chrome/browser/resources/bare/ublock_origin.crx
 python3 "$ROOT/scripts/brand.py" "$PWD"
 python3 "$ROOT/scripts/apply-microg.py" "$PWD"
+python3 "$ROOT/scripts/restore-account-ui.py" "$PWD" "$WORK/vela-account-ui-files.txt"
 git diff --check
 git diff --cached --check
 
 echo "=== Preserve Ninja's incremental state ==="
 bash "$ROOT/scripts/restamp.sh" "$PWD"
+# The old bank was stamped against the previous overlay. Never let those
+# timestamps cause Ninja to trust changed Java/XML/C++ input files.
+# The commit time stays stable on successive resume runs of this revision.
+UI_EPOCH=$(git -C "$ROOT" show -s --format=%ct HEAD)
+while IFS= read -r file; do
+    [[ -n "$file" ]] && touch -d "@$UI_EPOCH" -- "$file"
+done < "$WORK/vela-account-ui-files.txt"
 mkdir -p out/Vela
 cp "$ROOT/args.gn" out/Vela/args.gn
 gn gen out/Vela

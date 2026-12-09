@@ -11,6 +11,7 @@ on:
       - scripts/restamp.sh
       - scripts/prepare-resumable.sh
       - scripts/apply-microg.py
+      - scripts/restore-account-ui.py
       - patches/microg/**
       - scripts/compile-resumable.sh
   workflow_dispatch:
@@ -37,7 +38,7 @@ jobs:
         run: |
           set -euo pipefail
           python3 -m unittest discover -s tests -v
-          python3 -m py_compile scripts/apply-microg.py
+          python3 -m py_compile scripts/apply-microg.py scripts/restore-account-ui.py
           bash -n scripts/build.sh scripts/bank.sh scripts/restamp.sh scripts/prepare-resumable.sh scripts/compile-resumable.sh
           gcc -O2 -Wall -Wextra -o /tmp/vela_atomic_cc scripts/atomic_cc.c
           /tmp/vela_atomic_cc echo "atomic wrapper smoke test OK"
@@ -73,7 +74,7 @@ jobs:
           set -euo pipefail
           BASE=52bdd21723d5db0c9ab11716d38feac74828cf84
           BARE=a0765154d82db7a521e22774a4ad6c4143543582
-          KEY=$( { printf '%s\n' "$BASE" "$BARE"; sha256sum args.gn scripts/brand.py scripts/prepare-resumable.sh scripts/apply-microg.py patches/microg/MicroGAccountManagerDelegate.java patches/microg/AndroidManifest-metadata.xml; } | sha256sum | cut -c1-16)
+          KEY=$( { printf '%s\n' "$BASE" "$BARE"; sha256sum args.gn scripts/brand.py scripts/prepare-resumable.sh scripts/apply-microg.py scripts/restore-account-ui.py patches/microg/MicroGAccountManagerDelegate.java patches/microg/AndroidManifest-metadata.xml; } | sha256sum | cut -c1-16)
           echo "VELA_BUILD_KEY=$KEY" >> "$GITHUB_ENV"
           echo "Build bank key: $KEY" >> "$GITHUB_STEP_SUMMARY"
       - name: Fetch sources, restore build tree, apply Bare patches and generate Ninja files
@@ -115,14 +116,14 @@ jobs:
           PASS=$(openssl rand -hex 24)
           keytool -genkeypair -noprompt -keystore /tmp/vela-dev.jks -storepass "$PASS" -keypass "$PASS" -alias vela -dname "CN=Vela Browser Development" -keyalg RSA -keysize 3072 -validity 10000
           "$ZIPALIGN" -f -P 16 4 "$APK_IN" /tmp/vela-aligned.apk
-          "$APKSIGNER" sign --ks /tmp/vela-dev.jks --ks-key-alias vela --ks-pass "pass:$PASS" --key-pass "pass:$PASS" --out output/Vela-0.1.0-dev-arm64.apk /tmp/vela-aligned.apk
-          "$APKSIGNER" verify --verbose --print-certs output/Vela-0.1.0-dev-arm64.apk
-          "$AAPT" dump badging output/Vela-0.1.0-dev-arm64.apk | head -1 | tee output/PACKAGE.txt
+          "$APKSIGNER" sign --ks /tmp/vela-dev.jks --ks-key-alias vela --ks-pass "pass:$PASS" --key-pass "pass:$PASS" --out output/Vela-0.1.1-dev-arm64.apk /tmp/vela-aligned.apk
+          "$APKSIGNER" verify --verbose --print-certs output/Vela-0.1.1-dev-arm64.apk
+          "$AAPT" dump badging output/Vela-0.1.1-dev-arm64.apk | head -1 | tee output/PACKAGE.txt
           grep -q "org.velabrowser.android" output/PACKAGE.txt
-          unzip -l output/Vela-0.1.0-dev-arm64.apk | grep -i "ublock_origin" | head -5 | tee output/UBLOCK-CHECK.txt
-          sha256sum output/Vela-0.1.0-dev-arm64.apk > output/SHA256SUMS.txt
+          unzip -l output/Vela-0.1.1-dev-arm64.apk | grep -i "ublock_origin" | head -5 | tee output/UBLOCK-CHECK.txt
+          sha256sum output/Vela-0.1.1-dev-arm64.apk > output/SHA256SUMS.txt
           cat > output/BUILD-NOTES.txt <<'NOTES'
-          Vela Browser 0.1.0-dev — ARM64
+          Vela Browser 0.1.1-dev — ARM64
           Based on Bare Browser 2.0.10 / Chromium 158.0.8127.42.
           uBlock Origin 1.75.0 is bundled from the upstream signed CRX.
           This is a development build, not a security-audited release.
@@ -136,7 +137,12 @@ jobs:
         if: env.BUILD_DONE == '1'
         uses: actions/upload-artifact@v4
         with:
-          name: Vela-0.1.0-dev-arm64
+          name: Vela-0.1.1-dev-arm64
           path: output/
           if-no-files-found: error
           retention-days: 14
+      - name: Preserve completed incremental tree for future fixes
+        if: env.BUILD_DONE == '1'
+        continue-on-error: true
+        timeout-minutes: 25
+        run: bash scripts/bank.sh save android "$VELA_WORK/chromium/src" Vela

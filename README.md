@@ -1,4 +1,4 @@
-# Vela Browser — 0.1.0-dev
+# Vela Browser — 0.1.1-dev
 
 Vela es un navegador Android ARM64 experimental basado en Bare Browser 2.0.10 y Chromium 158.0.8127.42. No es Google Chrome oficial y no conserva la firma de Google.
 
@@ -11,6 +11,8 @@ Vela es un navegador Android ARM64 experimental basado en Bare Browser 2.0.10 y 
 - Paquete independiente: `org.velabrowser.android`.
 
 ## Estado de la integración MicroG
+
+La revisión 0.1.1 restaura las filas de cuenta, el botón de perfil, las rutas originales de ajustes de sincronización y los ajustes planos de Chromium. Estas correcciones todavía requieren compilar y probar el inicio de sesión real en Android. No modifican los controles de autorización de Chromium.
 
 Se está portando a Chromium 158 la implementación de cuenta/token y reconciliación de identidad publicada en [halsbox/bare-browser-microg](https://github.com/halsbox/bare-browser-microg) (parches 0130/0131), con ajustes propios para los cambios de API de Chromium 158 y para los servicios GCM que Bare 2.0.10 elimina.
 

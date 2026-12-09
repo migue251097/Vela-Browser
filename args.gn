@@ -29,8 +29,8 @@ chrome_public_manifest_package = "org.velabrowser.android"
 # These values are embedded in the APK and are not confidential; Google may revoke them.
 google_default_client_id = "77185425430.apps.googleusercontent.com"
 google_default_client_secret = "OTJgUOQcT7lO7GsGZq2G4IlT"
-android_override_version_code = "100005"
-android_override_version_name = "0.1.0-dev"
+android_override_version_code = "100006"
+android_override_version_name = "0.1.1-dev"
 
 # Avoid unavailable profile data and reduce peak linker memory on CI.
 v8_enable_builtins_optimization = false
