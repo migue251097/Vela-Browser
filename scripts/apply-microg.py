@@ -415,20 +415,20 @@ def main():
 
     insert_after_once(
         trusted_vault_build,
-        '    "java/src/org/chromium/components/trusted_vault/TrustedVaultClient.java",\\n',
+        '    "java/src/org/chromium/components/trusted_vault/TrustedVaultClient.java",\n',
         (
-            '    "java/src/org/chromium/components/trusted_vault/MicroGTrustedVaultBackend.java",\\n'
-            '    "java/src/org/chromium/components/trusted_vault/MicroGTrustedVaultBackendFactory.java",\\n'
+            '    "java/src/org/chromium/components/trusted_vault/MicroGTrustedVaultBackend.java",\n'
+            '    "java/src/org/chromium/components/trusted_vault/MicroGTrustedVaultBackendFactory.java",\n'
         ),
         "MicroGTrustedVaultBackend.java",
         "MicroG Trusted Vault GN sources",
     )
     insert_after_once(
         trusted_vault_build,
-        '    "//components/signin/public/android:java",\\n',
+        '    "//components/signin/public/android:java",\n',
         (
-            '    "$google_play_services_package:google_play_services_base_java",\\n'
-            '    "$google_play_services_package:google_play_services_basement_java",\\n'
+            '    "$google_play_services_package:google_play_services_base_java",\n'
+            '    "$google_play_services_package:google_play_services_basement_java",\n'
         ),
         "google_play_services_basement_java",
         "MicroG Trusted Vault GMS binder dependencies",

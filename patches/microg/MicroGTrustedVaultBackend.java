@@ -124,7 +124,7 @@ final class MicroGTrustedVaultBackend implements TrustedVaultClient.Backend {
                     KeyRetrievalCallbackBinder binder =
                             new KeyRetrievalCallbackBinder(
                                     status -> {
-                                        PendingIntent pendingIntent =
+                                        @Nullable PendingIntent pendingIntent =
                                                 status == null ? null : status.getResolution();
                                         if (pendingIntent == null) {
                                             callback.onFailure();
@@ -311,7 +311,7 @@ final class MicroGTrustedVaultBackend implements TrustedVaultClient.Backend {
 
                             @Override
                             public void onPostInitComplete(
-                                    int statusCode, IBinder service, @Nullable Bundle resolution) {
+                                    int statusCode, @Nullable IBinder service, @Nullable Bundle resolution) {
                                 onServiceReady(statusCode, service);
                             }
 
@@ -324,7 +324,7 @@ final class MicroGTrustedVaultBackend implements TrustedVaultClient.Backend {
                             @Override
                             public void onPostInitCompleteWithConnectionInfo(
                                     int statusCode,
-                                    IBinder service,
+                                    @Nullable IBinder service,
                                     @Nullable ConnectionInfo connectionInfo) {
                                 onServiceReady(statusCode, service);
                             }
@@ -352,32 +352,33 @@ final class MicroGTrustedVaultBackend implements TrustedVaultClient.Backend {
         }
 
         private void complete(T value) {
-            finish(true, value);
-        }
-
-        private void fail() {
-            finish(false, null);
-        }
-
-        private void finish(boolean succeeded, @Nullable T value) {
             if (!mCompleted.compareAndSet(false, true)) return;
             mHandler.removeCallbacks(mTimeout);
             ThreadUtils.postOnUiThread(
                     () -> {
-                        if (mBound) {
-                            try {
-                                mContext.unbindService(this);
-                            } catch (IllegalArgumentException e) {
-                                Log.w(TAG, "Folsom service was already unbound", e);
-                            }
-                            mBound = false;
-                        }
-                        if (succeeded) {
-                            mPromise.fulfill(value);
-                        } else {
-                            mFailureHandler.onFailure(mPromise);
-                        }
+                        unbindIfNeeded();
+                        mPromise.fulfill(value);
                     });
+        }
+
+        private void fail() {
+            if (!mCompleted.compareAndSet(false, true)) return;
+            mHandler.removeCallbacks(mTimeout);
+            ThreadUtils.postOnUiThread(
+                    () -> {
+                        unbindIfNeeded();
+                        mFailureHandler.onFailure(mPromise);
+                    });
+        }
+
+        private void unbindIfNeeded() {
+            if (!mBound) return;
+            try {
+                mContext.unbindService(this);
+            } catch (IllegalArgumentException e) {
+                Log.w(TAG, "Folsom service was already unbound", e);
+            }
+            mBound = false;
         }
     }
 
@@ -501,15 +502,22 @@ final class MicroGTrustedVaultBackend implements TrustedVaultClient.Backend {
                 return super.onTransact(code, data, reply, flags);
             }
             data.enforceInterface(getDescriptor());
+            @Nullable Status status;
+            @Nullable SharedKeyData[] keys;
             try {
-                Status status =
-                        data.readInt() == 0 ? null : Status.CREATOR.createFromParcel(data);
-                SharedKeyData[] keys = data.createTypedArray(SharedKeyData.CREATOR);
-                if (reply != null) reply.writeNoException();
-                mCallback.onResult(status, keys);
+                status = data.readInt() == 0 ? null : Status.CREATOR.createFromParcel(data);
+                keys = data.createTypedArray(SharedKeyData.CREATOR);
             } catch (RuntimeException e) {
                 Log.w(TAG, "Could not decode Folsom shared keys", e);
-                if (reply != null) reply.writeException(e);
+                if (reply != null) reply.writeNoException();
+                mOnFailure.run();
+                return true;
+            }
+            if (reply != null) reply.writeNoException();
+            try {
+                mCallback.onResult(status, keys);
+            } catch (RuntimeException e) {
+                Log.w(TAG, "Could not handle Folsom shared keys", e);
                 mOnFailure.run();
             }
             return true;
@@ -541,14 +549,20 @@ final class MicroGTrustedVaultBackend implements TrustedVaultClient.Backend {
                 return super.onTransact(code, data, reply, flags);
             }
             data.enforceInterface(getDescriptor());
+            @Nullable Status status;
             try {
-                Status status =
-                        data.readInt() == 0 ? null : Status.CREATOR.createFromParcel(data);
-                if (reply != null) reply.writeNoException();
-                mCallback.onResult(status);
+                status = data.readInt() == 0 ? null : Status.CREATOR.createFromParcel(data);
             } catch (RuntimeException e) {
                 Log.w(TAG, "Could not decode Folsom status", e);
-                if (reply != null) reply.writeException(e);
+                if (reply != null) reply.writeNoException();
+                mOnFailure.run();
+                return true;
+            }
+            if (reply != null) reply.writeNoException();
+            try {
+                mCallback.onResult(status);
+            } catch (RuntimeException e) {
+                Log.w(TAG, "Could not handle Folsom status", e);
                 mOnFailure.run();
             }
             return true;

@@ -47,11 +47,12 @@ jobs:
           for name in VELA_SIGNING_KEYSTORE_B64 VELA_SIGNING_STORE_PASSWORD VELA_SIGNING_KEY_ALIAS VELA_SIGNING_KEY_PASSWORD; do
             if [[ -z "${!name:-}" ]]; then missing+=("$name"); fi
           done
-          if (("${#missing[@]}")); then
+          if (( ${#missing[@]} > 0 )); then
             echo "::error::Missing persistent signing secrets: ${missing[*]}. See docs/ANDROID_SIGNING.md. Stopping before Chromium compilation."
             exit 1
           fi
           KEYSTORE="$RUNNER_TEMP/vela-signing-check.jks"
+          trap 'rm -f "$KEYSTORE"' EXIT
           printf '%s' "$VELA_SIGNING_KEYSTORE_B64" | base64 --decode > "$KEYSTORE"
           keytool -list -keystore "$KEYSTORE" -storepass "$VELA_SIGNING_STORE_PASSWORD" -alias "$VELA_SIGNING_KEY_ALIAS" >/dev/null
           rm -f "$KEYSTORE"
