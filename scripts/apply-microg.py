@@ -314,6 +314,23 @@ def main():
 """
     replace_once(signin_manager, signin_anchor, signin_anchor + signin_reconcile, "MicroG sign-in reconciliation")
 
+    insert_before_once(
+        signin_manager,
+        "import org.chromium.components.signin.AccountManagerFacade;\\n",
+        "import org.chromium.components.signin.MicroGAccountManagerDelegate;\\n",
+        "MicroGAccountManagerDelegate;",
+        "MicroG native sign-in availability import",
+    )
+    replace_once(
+        signin_manager,
+        """        return !ExternalAuthUtils.getInstance()
+                .isGooglePlayServicesMissing(ContextUtils.getApplicationContext());""",
+        """        return !ExternalAuthUtils.getInstance()
+                .isGooglePlayServicesMissing(ContextUtils.getApplicationContext())
+                || MicroGAccountManagerDelegate.isCompatibleGmsCoreInstalled();""",
+        "MicroG native sign-in availability",
+    )
+
     replace_once(
         reconcilor,
         "  if (trigger_ == Trigger::kForcedReconcile) {",
