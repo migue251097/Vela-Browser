@@ -415,7 +415,14 @@ def main():
 
     insert_after_once(
         trusted_vault_build,
-        '    "java/src/org/chromium/components/trusted_vault/TrustedVaultClient.java",\n',
+        """android_library("java") {
+  srcjar_deps = [
+    ":java_enums",
+    ":jni_headers",
+  ]
+  sources = [
+    "java/src/org/chromium/components/trusted_vault/TrustedVaultClient.java",
+""",
         (
             '    "java/src/org/chromium/components/trusted_vault/MicroGTrustedVaultBackend.java",\n'
             '    "java/src/org/chromium/components/trusted_vault/MicroGTrustedVaultBackendFactory.java",\n'
