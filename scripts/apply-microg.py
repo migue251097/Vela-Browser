@@ -316,8 +316,8 @@ def main():
 
     insert_before_once(
         signin_manager,
-        "import org.chromium.components.signin.AccountManagerFacade;\\n",
-        "import org.chromium.components.signin.MicroGAccountManagerDelegate;\\n",
+        "import org.chromium.components.signin.AccountManagerFacade;\n",
+        "import org.chromium.components.signin.MicroGAccountManagerDelegate;\n",
         "MicroGAccountManagerDelegate;",
         "MicroG native sign-in availability import",
     )
