@@ -1,0 +1,109 @@
+import importlib.util
+import tempfile
+import unittest
+from pathlib import Path
+
+SCRIPT = Path(__file__).resolve().parents[1] / "scripts" / "restore-account-ui.py"
+SPEC = importlib.util.spec_from_file_location("restore_account_ui", SCRIPT)
+MODULE = importlib.util.module_from_spec(SPEC)
+SPEC.loader.exec_module(MODULE)
+
+
+class RestoreSyncSurfacesTest(unittest.TestCase):
+    def setUp(self):
+        self.temp = tempfile.TemporaryDirectory()
+        self.root = Path(self.temp.name)
+
+        self.write(
+            "chrome/android/java/src/org/chromium/chrome/browser/recent_tabs/RecentTabsRowAdapter.java",
+            """        // Bare has no sync: no tabs from other devices and no sign-in card. Only what was closed
+        // on this device is listed, and an empty page says so.
+        boolean recentlyClosedGroupIsOnlyHeader = mRecentlyClosedTabsGroup.getChildrenCount() == 1;
+        if (recentlyClosedGroupIsOnlyHeader) {
+            addGroup(new EmptyStatePromoGroup());
+        }
+        legacySyncPromoView.getEmptyStateDescription()
+                .setText(R.string.bare_recent_tabs_empty_description);
+""",
+        )
+        self.write(
+            "chrome/android/java/src/org/chromium/chrome/browser/tabbed_mode/HistoryItemBuilder.java",
+            """                        R.string.menu_recent_tabs,
+                        showIcon ? R.drawable.ic_history_24dp : Resources.ID_NULL,
+""",
+        )
+        self.write(
+            "chrome/browser/ui/android/strings/android_chrome_strings.grd",
+            """      <message name="IDS_RECENT_TABS_NO_TABS_EMPTY_STATE" desc="Text appearing on an empty recent tab page that indicates that recently closed tabs will appear here">
+        Tabs you close will be listed here
+      </message>
+      <message name="IDS_BARE_RECENT_TABS_EMPTY_DESCRIPTION" desc="Text on the empty recently closed page. Bare keeps nothing about tabs on other devices.">
+        Only tabs closed on this device are listed. Bare does not sync tabs between devices.
+      </message>
+      <message name="IDS_RECENT_TABS" desc="Title of the page that shows recently closed tabs. Bare has no sync, so there are no tabs from other devices. [CHAR_LIMIT=20]">
+        Recently closed
+      </message>
+      <message name="IDS_MENU_RECENT_TABS" desc="Menu item for opening the page that shows recently closed tabs. Bare has no sync, so there are no tabs from other devices. [CHAR_LIMIT=27]">
+        Recently closed
+      </message>
+""",
+        )
+        ignored = (
+            'import org.junit.Ignore;\n'
+            '    @Ignore("Bare has no sync, so there are no tabs from other devices or sign-in card")\n'
+        )
+        self.write(
+            "chrome/android/junit/src/org/chromium/chrome/browser/recent_tabs/RecentTabsCoordinatorUnitTest.java",
+            ignored + "    public void testForeignSessions() {}\n",
+        )
+        self.write(
+            "chrome/android/junit/src/org/chromium/chrome/browser/recent_tabs/RecentTabsPageUnitTest.java",
+            ignored + "    public void testForeignSessionsPage() {}\n",
+        )
+
+    def tearDown(self):
+        self.temp.cleanup()
+
+    def write(self, rel, content):
+        path = self.root / rel
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_text(content, encoding="utf-8")
+
+    def test_restores_cross_device_tabs_and_is_idempotent(self):
+        changed = MODULE.restore_sync_surfaces(self.root)
+
+        recent = (
+            self.root
+            / "chrome/android/java/src/org/chromium/chrome/browser/recent_tabs/RecentTabsRowAdapter.java"
+        ).read_text(encoding="utf-8")
+        self.assertIn("mRecentTabsManager.getForeignSessions()", recent)
+        self.assertIn("R.string.recent_tabs_sign_in_on_other_devices", recent)
+        self.assertNotIn("Bare has no sync", recent)
+
+        icon = (
+            self.root
+            / "chrome/android/java/src/org/chromium/chrome/browser/tabbed_mode/HistoryItemBuilder.java"
+        ).read_text(encoding="utf-8")
+        self.assertIn("R.drawable.devices_black_24dp", icon)
+
+        strings = (
+            self.root / "chrome/browser/ui/android/strings/android_chrome_strings.grd"
+        ).read_text(encoding="utf-8")
+        self.assertIn("You’ll find your recent tabs here", strings)
+        self.assertIn("Recent tabs", strings)
+        self.assertNotIn("IDS_BARE_RECENT_TABS_EMPTY_DESCRIPTION", strings)
+
+        for rel in (
+            "chrome/android/junit/src/org/chromium/chrome/browser/recent_tabs/RecentTabsCoordinatorUnitTest.java",
+            "chrome/android/junit/src/org/chromium/chrome/browser/recent_tabs/RecentTabsPageUnitTest.java",
+        ):
+            test_source = (self.root / rel).read_text(encoding="utf-8")
+            self.assertNotIn("@Ignore", test_source)
+            self.assertNotIn("org.junit.Ignore", test_source)
+
+        self.assertEqual(5, len(changed))
+        self.assertEqual([], MODULE.restore_sync_surfaces(self.root))
+
+
+if __name__ == "__main__":
+    unittest.main()
