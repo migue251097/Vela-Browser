@@ -28,6 +28,9 @@ jobs:
         run: |
           set -euo pipefail
           python3 -m unittest discover -s tests -v
+          grep -q 'GMS_SERVICE_BROKER_DESCRIPTOR' patches/microg/MicroGTrustedVaultBackend.java
+          grep -q 'TRANSACTION_GET_GMS_SERVICE' patches/microg/MicroGTrustedVaultBackend.java
+          grep -q 'new GetServiceRequest(' patches/microg/MicroGTrustedVaultBackend.java
           python3 -m py_compile scripts/apply-microg.py scripts/restore-account-ui.py
           bash -n scripts/bank.sh scripts/restamp.sh scripts/prepare-resumable.sh
           gcc -O2 -Wall -Wextra -o /tmp/vela_atomic_cc scripts/atomic_cc.c
