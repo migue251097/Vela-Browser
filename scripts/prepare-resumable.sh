@@ -43,7 +43,7 @@ if [[ -n "$NEW_BANK" ]]; then
 else
     # The previous source-overlay revision may have banked a large incremental
     # Chromium tree under its own key. Reuse it before falling back to the seed.
-    PREVIOUS_BUILD_KEY=38e138baacfefc7b
+    PREVIOUS_BUILD_KEY=c94ba8c1345da5be
     PREVIOUS_BANK=$(gh api "repos/$GITHUB_REPOSITORY/releases?per_page=100" --jq '.[] | select(.draft and .tag_name=="banking-android-'"$PREVIOUS_BUILD_KEY"'") | .id')
     if [[ -n "$PREVIOUS_BANK" ]]; then
         echo "[bank] restoring previous Vela overlay tree $PREVIOUS_BUILD_KEY"
