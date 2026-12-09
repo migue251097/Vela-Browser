@@ -105,5 +105,24 @@ class RestoreSyncSurfacesTest(unittest.TestCase):
         self.assertEqual([], MODULE.restore_sync_surfaces(self.root))
 
 
+    def test_compact_toolbar_limits_display_without_changing_pin_state(self):
+        rel = ("chrome/browser/ui/android/toolbar/java/src/org/chromium/chrome/browser/"
+               "toolbar/extensions/ExtensionActionListMediator.java")
+        source = """        int maxNumberOfItems = Integer.MAX_VALUE;
+        if (mAvailableWidthForPinnedActions != null) {
+            assert itemWidth > 0;
+            maxNumberOfItems = mAvailableWidthForPinnedActions / itemWidth;
+        }
+        // O(N) for removals/no-ops; O(N^2) for reordering/insertions.
+        int currentModelIndex = 0;
+"""
+        self.write(rel, source)
+        self.assertEqual([rel], MODULE.adapt_extension_toolbar(self.root))
+        updated = (self.root / rel).read_text(encoding="utf-8")
+        self.assertIn("compactWidthDp < 600", updated)
+        self.assertIn("Math.min(maxNumberOfItems, 2)", updated)
+        self.assertEqual([], MODULE.adapt_extension_toolbar(self.root))
+        self.assertEqual(updated, (self.root / rel).read_text(encoding="utf-8"))
+
 if __name__ == "__main__":
     unittest.main()
