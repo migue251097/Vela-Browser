@@ -154,8 +154,33 @@ def restore_sync_surfaces(root):
     return sorted(changed)
 
 
+
+def adapt_extension_toolbar(root):
+    """Cap displayed pinned actions on compact layouts, without changing synced pin state."""
+    rel = ("chrome/browser/ui/android/toolbar/java/src/org/chromium/chrome/browser/"
+           "toolbar/extensions/ExtensionActionListMediator.java")
+    path = root / rel
+    content = path.read_text(encoding="utf-8")
+    old = """        // O(N) for removals/no-ops; O(N^2) for reordering/insertions.
+"""
+    new = """        // Vela: keep room for the address bar on phones. Extra pinned actions remain
+        // installed and accessible via the extensions menu; do not alter synced pin state.
+        int compactWidthDp = mContext.getResources().getConfiguration().screenWidthDp;
+        if (compactWidthDp > 0 && compactWidthDp < 600) {
+            maxNumberOfItems = Math.min(maxNumberOfItems, 2);
+        }
+
+        // O(N) for removals/no-ops; O(N^2) for reordering/insertions.
+"""
+    if new in content:
+        return []
+    if content.count(old) != 1 or "int maxNumberOfItems = Integer.MAX_VALUE;" not in content:
+        raise SystemExit("Vela compact extension toolbar: expected one pinned-action limit anchor")
+    path.write_text(content.replace(old, new, 1), encoding="utf-8")
+    return [rel]
+
 if __name__ == "__main__":
     root = Path(sys.argv[1]).resolve()
-    changed = sorted(set(restore(root) + restore_sync_surfaces(root)))
+    changed = sorted(set(restore(root) + restore_sync_surfaces(root) + adapt_extension_toolbar(root)))
     Path(sys.argv[2]).write_text("\n".join(changed) + "\n", encoding="utf-8")
     print(f"Restored native Google sign-in, Sync settings and cross-device tabs in {len(changed)} source files.")
