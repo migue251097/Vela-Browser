@@ -125,6 +125,28 @@ public class MicroGAccountManagerDelegate implements AccountManagerDelegate {
         }
     }
 
+    /**
+     * ReVanced MicroG and MicroG-RE use alternate package names. Chromium's
+     * Play Services availability probe only recognizes the official package,
+     * but these GmsCore variants provide the AccountManager/token APIs used
+     * by this port. Allow native sign-in when either compatible authenticator
+     * is installed; do not bypass the check for an arbitrary missing package.
+     */
+    public static boolean isCompatibleGmsCoreInstalled() {
+        PackageManager packageManager = ContextUtils.getApplicationContext().getPackageManager();
+        try {
+            packageManager.getPackageInfo(REVANCED_GMS_PACKAGE, 0);
+            return true;
+        } catch (PackageManager.NameNotFoundException ignored) {
+        }
+        try {
+            packageManager.getPackageInfo(MICROG_RE_GMS_PACKAGE, 0);
+            return true;
+        } catch (PackageManager.NameNotFoundException ignored) {
+            return false;
+        }
+    }
+
     @Override
     public void attachAccountsChangeObserver(AccountsChangeObserver observer) {
         assert mObserver == null : "Another AccountsChangeObserver is already attached!";
