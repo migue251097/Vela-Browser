@@ -72,6 +72,23 @@ UI_EPOCH=$(git -C "$ROOT" show -s --format=%ct HEAD)
 while IFS= read -r file; do
     [[ -n "$file" ]] && touch -d "@$UI_EPOCH" -- "$file"
 done < "$WORK/vela-account-ui-files.txt"
+
+# MicroG source edits also need a stable post-restamp mtime. Otherwise an
+# incremental bank could keep the previous delegate/reconcile objects even
+# though apply-microg.py has changed their source.
+while IFS= read -r file; do
+    [[ -n "$file" ]] && touch -d "@$UI_EPOCH" -- "$file"
+done <<'MICROG_FILES'
+chrome/android/java/AndroidManifest.xml
+chrome/android/java/src/org/chromium/chrome/browser/services/gcm/ChromeGcmListenerService.java
+components/signin/public/android/BUILD.gn
+components/signin/public/android/java/src/org/chromium/components/signin/AccountManagerFacadeProvider.java
+components/signin/public/android/java/src/org/chromium/components/signin/MicroGAccountManagerDelegate.java
+chrome/browser/signin/services/android/java/src/org/chromium/chrome/browser/signin/services/SigninManagerImpl.java
+components/signin/core/browser/account_reconcilor.cc
+components/signin/internal/identity_manager/account_tracker_service.cc
+MICROG_FILES
+
 mkdir -p out/Vela
 cp "$ROOT/args.gn" out/Vela/args.gn
 gn gen out/Vela
