@@ -1,5 +1,8 @@
 name: Vela resumable Chromium build
 on:
+  push:
+    branches: [feature/microg-sync-158]
+    paths: [.github/workflows/build-resumable.yml]
   workflow_dispatch:
     inputs:
       mode:
@@ -55,7 +58,7 @@ jobs:
           echo "sha256=$fingerprint" >> "$GITHUB_OUTPUT"
           echo "Signing certificate SHA-256: $fingerprint" >> "$GITHUB_STEP_SUMMARY"
   build:
-    if: inputs.mode == 'package'
+    if: github.event_name == 'workflow_dispatch' && inputs.mode == 'package'
     needs: signing-preflight
     runs-on: ubuntu-24.04
     timeout-minutes: 350
