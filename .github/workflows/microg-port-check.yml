@@ -45,6 +45,10 @@ jobs:
           fetch components/signin/core/browser/account_reconcilor.cc
           fetch components/signin/internal/identity_manager/account_tracker_service.cc
 
+          fetch components/trusted_vault/android/BUILD.gn
+          fetch components/trusted_vault/android/java/src/org/chromium/components/trusted_vault/TrustedVaultClient.java
+          fetch chrome/browser/ui/android/toolbar/java/src/org/chromium/chrome/browser/toolbar/extensions/ExtensionActionListMediator.java
+
           # Reproduce the two pinned Bare manifest changes that remove GCM and
           # add Bare's own push-distributor query/receiver. The MicroG port must
           # restore Sync without undoing the unrelated Bare push implementation.
@@ -65,6 +69,27 @@ jobs:
           python3 -m unittest tests/test_restore_sync_surfaces.py -v
           python3 scripts/apply-microg.py "$SRC"
           python3 scripts/apply-microg.py "$SRC"
+          python3 - "$SRC" <<'PY'
+          import importlib.util
+          import sys
+          from pathlib import Path
+
+          spec = importlib.util.spec_from_file_location(
+              "restore_account_ui", "scripts/restore-account-ui.py"
+          )
+          module = importlib.util.module_from_spec(spec)
+          spec.loader.exec_module(module)
+          root = Path(sys.argv[1])
+          changed = module.adapt_extension_toolbar(root)
+          assert len(changed) == 1, f"expected one toolbar patch, got {changed!r}"
+          source = root / changed[0]
+          updated = source.read_text(encoding="utf-8")
+          assert "smallestScreenWidthDp" in updated
+          assert "maxVisibleExtensions--" in updated
+          assert "allActionIdsSet.contains(mPoppedOutActionId)" in updated
+          assert module.adapt_extension_toolbar(root) == []
+          print("Pinned Chromium toolbar patch applied and is idempotent.")
+          PY
 
       - name: Verify the required Sync integration points
         shell: bash
@@ -79,4 +104,15 @@ jobs:
           grep -q 'AreEmailsSame' "$SRC/components/signin/internal/identity_manager/account_tracker_service.cc"
           grep -q 'kEnableReconcile' "$SRC/components/signin/core/browser/account_reconcilor.cc"
           grep -q 'fake-signature' "$SRC/chrome/android/java/AndroidManifest.xml"
-          echo "Chromium 158 source anchors passed. This is not a Java/C++ compile or device Sync test."
+          grep -q 'ServiceLoaderUtil.maybeCreate(BackendFactory.class)' "$SRC/components/trusted_vault/android/java/src/org/chromium/components/trusted_vault/TrustedVaultClient.java"
+          grep -q 'MicroGTrustedVaultBackend.java' "$SRC/components/trusted_vault/android/BUILD.gn"
+          grep -q 'MicroGTrustedVaultBackendFactory.java' "$SRC/components/trusted_vault/android/BUILD.gn"
+          grep -q 'google_play_services_base_java' "$SRC/components/trusted_vault/android/BUILD.gn"
+          grep -q 'google_play_services_basement_java' "$SRC/components/trusted_vault/android/BUILD.gn"
+          grep -q 'FOLSOM_SERVICE_ID = 172' "$SRC/components/trusted_vault/android/java/src/org/chromium/components/trusted_vault/MicroGTrustedVaultBackend.java"
+          grep -q 'chromesync' "$SRC/components/trusted_vault/android/java/src/org/chromium/components/trusted_vault/MicroGTrustedVaultBackend.java"
+          grep -q 'TRANSACTION_START_UX_FLOW' "$SRC/components/trusted_vault/android/java/src/org/chromium/components/trusted_vault/MicroGTrustedVaultBackend.java"
+          grep -q 'smallestScreenWidthDp' "$SRC/chrome/browser/ui/android/toolbar/java/src/org/chromium/chrome/browser/toolbar/extensions/ExtensionActionListMediator.java"
+          grep -q 'maxVisibleExtensions--' "$SRC/chrome/browser/ui/android/toolbar/java/src/org/chromium/chrome/browser/toolbar/extensions/ExtensionActionListMediator.java"
+          echo "Chromium 158 account, Sync, Trusted Vault and compact-toolbar source anchors passed."
+          echo "This is not a Java/C++ compile or device Sync test."
