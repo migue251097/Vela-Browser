@@ -81,8 +81,10 @@ def restore_sync_surfaces(root):
         ),
         (
             "chrome/android/java/src/org/chromium/chrome/browser/tabbed_mode/HistoryItemBuilder.java",
-            "R.drawable.ic_history_24dp",
-            "R.drawable.devices_black_24dp",
+            """                        R.string.menu_recent_tabs,
+                        showIcon ? R.drawable.ic_history_24dp : Resources.ID_NULL,""",
+            """                        R.string.menu_recent_tabs,
+                        showIcon ? R.drawable.devices_black_24dp : Resources.ID_NULL,""",
         ),
         (
             "chrome/browser/ui/android/strings/android_chrome_strings.grd",
