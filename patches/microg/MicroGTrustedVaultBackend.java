@@ -21,10 +21,7 @@ import android.os.Parcelable;
 import android.os.RemoteException;
 
 import com.google.android.gms.common.api.Status;
-import com.google.android.gms.common.internal.ConnectionInfo;
 import com.google.android.gms.common.internal.GetServiceRequest;
-import com.google.android.gms.common.internal.IGmsCallbacks;
-import com.google.android.gms.common.internal.IGmsServiceBroker;
 import com.google.android.gms.common.internal.safeparcel.SafeParcelReader;
 import com.google.android.gms.common.internal.safeparcel.SafeParcelWriter;
 
@@ -58,6 +55,12 @@ final class MicroGTrustedVaultBackend implements TrustedVaultClient.Backend {
     private static final String SECURITY_DOMAIN = "chromesync";
     private static final String FOLSOM_DESCRIPTOR =
             "com.google.android.gms.auth.folsom.internal.IKeyRetrievalService";
+    private static final String GMS_SERVICE_BROKER_DESCRIPTOR =
+            "com.google.android.gms.common.internal.IGmsServiceBroker";
+    private static final String GMS_CALLBACKS_DESCRIPTOR =
+            "com.google.android.gms.common.internal.IGmsCallbacks";
+    private static final int TRANSACTION_GET_GMS_SERVICE =
+            IBinder.FIRST_CALL_TRANSACTION + 45;
     private static final String KEY_SECURITY_DOMAIN = "SECURITY_DOMAIN";
     private static final String KEY_SESSION_ID = "SESSION_ID";
     private static final String KEY_OFFER_RESET = "OFFER_RESET";
@@ -228,6 +231,7 @@ final class MicroGTrustedVaultBackend implements TrustedVaultClient.Backend {
         private final AtomicBoolean mCompleted = new AtomicBoolean();
         private final AtomicBoolean mServiceReady = new AtomicBoolean();
         private final Runnable mTimeout = this::fail;
+        private @Nullable GmsCallbacksBinder mGmsCallbacks;
         private boolean mBound;
 
         FolsomServiceConnection(
@@ -264,75 +268,128 @@ final class MicroGTrustedVaultBackend implements TrustedVaultClient.Backend {
         }
 
         @Override
-        public void onServiceConnected(ComponentName name, IBinder binder) {
+        public void onServiceConnected(ComponentName name, IBinder brokerBinder) {
             if (mCompleted.get()) return;
             try {
-                IGmsServiceBroker broker = IGmsServiceBroker.Stub.asInterface(binder);
-                if (broker == null) {
-                    fail();
-                    return;
-                }
-
-                GetServiceRequest request = new GetServiceRequest(FOLSOM_SERVICE_ID);
-                request.packageName = mContext.getPackageName();
                 Bundle extras = new Bundle();
                 extras.putString(KEY_SECURITY_DOMAIN, SECURITY_DOMAIN);
                 extras.putString(KEY_SESSION_ID, UUID.randomUUID().toString());
                 extras.putBoolean(KEY_OFFER_RESET, false);
-                request.extras = extras;
 
-                broker.getService(
-                        new IGmsCallbacks.Stub() {
-                            private void onServiceReady(int statusCode, @Nullable IBinder service) {
-                                if (!mServiceReady.compareAndSet(false, true)) return;
-                                if (statusCode != 0 || service == null || mCompleted.get()) {
-                                    fail();
-                                    return;
-                                }
-                                try {
-                                    mOperation.execute(
-                                            service,
-                                            new ResultCallback<T>() {
-                                                @Override
-                                                public void onSuccess(T value) {
-                                                    complete(value);
-                                                }
+                // The Play Services AAR exposes GetServiceRequest but not the generated
+                // IGmsServiceBroker/IGmsCallbacks Stub classes. Use their stable AIDL wire
+                // contract directly instead of depending on unavailable Stub types.
+                GetServiceRequest request =
+                        new GetServiceRequest(
+                                6,
+                                FOLSOM_SERVICE_ID,
+                                0,
+                                mContext.getPackageName(),
+                                null,
+                                null,
+                                extras,
+                                null,
+                                null,
+                                null,
+                                false,
+                                0,
+                                false,
+                                null);
+                mGmsCallbacks = new GmsCallbacksBinder();
 
-                                                @Override
-                                                public void onFailure() {
-                                                    fail();
-                                                }
-                                            });
-                                } catch (RemoteException | RuntimeException e) {
-                                    Log.w(TAG, "Calling the Folsom service failed", e);
-                                    fail();
-                                }
-                            }
-
-                            @Override
-                            public void onPostInitComplete(
-                                    int statusCode, @Nullable IBinder service, @Nullable Bundle resolution) {
-                                onServiceReady(statusCode, service);
-                            }
-
-                            @Override
-                            public void onAccountValidationComplete(
-                                    int statusCode, @Nullable Bundle resolution) {
-                                if (statusCode != 0) fail();
-                            }
-
-                            @Override
-                            public void onPostInitCompleteWithConnectionInfo(
-                                    int statusCode,
-                                    @Nullable IBinder service,
-                                    @Nullable ConnectionInfo connectionInfo) {
-                                onServiceReady(statusCode, service);
-                            }
-                        },
-                        request);
+                Parcel data = Parcel.obtain();
+                Parcel reply = Parcel.obtain();
+                try {
+                    data.writeInterfaceToken(GMS_SERVICE_BROKER_DESCRIPTOR);
+                    data.writeStrongBinder(mGmsCallbacks);
+                    data.writeInt(1);
+                    request.writeToParcel(data, 0);
+                    if (!brokerBinder.transact(
+                            TRANSACTION_GET_GMS_SERVICE, data, reply, 0)) {
+                        throw new RemoteException("GMS service broker rejected getService");
+                    }
+                    reply.readException();
+                } finally {
+                    data.recycle();
+                    reply.recycle();
+                }
             } catch (RemoteException | RuntimeException e) {
                 Log.w(TAG, "Requesting the Folsom service failed", e);
                 fail();
+            }
+        }
+
+        private void onServiceReady(int statusCode, @Nullable IBinder service) {
+            if (!mServiceReady.compareAndSet(false, true)) return;
+            if (statusCode != 0 || service == null || mCompleted.get()) {
+                fail();
+                return;
+            }
+            try {
+                mOperation.execute(
+                        service,
+                        new ResultCallback<T>() {
+                            @Override
+                            public void onSuccess(T value) {
+                                complete(value);
+                            }
+
+                            @Override
+                            public void onFailure() {
+                                fail();
+                            }
+                        });
+            } catch (RemoteException | RuntimeException e) {
+                Log.w(TAG, "Calling the Folsom service failed", e);
+                fail();
+            }
+        }
+
+        private final class GmsCallbacksBinder extends Binder {
+            @Override
+            protected boolean onTransact(
+                    int code, Parcel data, @Nullable Parcel reply, int flags)
+                    throws RemoteException {
+                if (code == IBinder.INTERFACE_TRANSACTION) {
+                    if (reply != null) reply.writeString(GMS_CALLBACKS_DESCRIPTOR);
+                    return true;
+                }
+
+                data.enforceInterface(GMS_CALLBACKS_DESCRIPTOR);
+                switch (code) {
+                    case IBinder.FIRST_CALL_TRANSACTION: {
+                        int statusCode = data.readInt();
+                        IBinder service = data.readStrongBinder();
+                        if (data.readInt() != 0) {
+                            Bundle.CREATOR.createFromParcel(data);
+                        }
+                        if (reply != null) reply.writeNoException();
+                        onServiceReady(statusCode, service);
+                        return true;
+                    }
+                    case IBinder.FIRST_CALL_TRANSACTION + 1: {
+                        int statusCode = data.readInt();
+                        if (data.readInt() != 0) {
+                            Bundle.CREATOR.createFromParcel(data);
+                        }
+                        if (reply != null) reply.writeNoException();
+                        if (statusCode != 0) fail();
+                        return true;
+                    }
+                    case IBinder.FIRST_CALL_TRANSACTION + 2: {
+                        int statusCode = data.readInt();
+                        IBinder service = data.readStrongBinder();
+                        // ConnectionInfo is not shipped in Chromium's Play Services AAR.
+                        // supportsConnectionInfo is false in GetServiceRequest, but safely
+                        // ignore the optional trailing Parcelable if a provider sends it.
+                        if (data.dataAvail() > 0) data.setDataPosition(data.dataSize());
+                        if (reply != null) reply.writeNoException();
+                        onServiceReady(statusCode, service);
+                        return true;
+                    }
+                    default:
+                        return super.onTransact(code, data, reply, flags);
+                }
             }
         }
 
@@ -479,7 +536,6 @@ final class MicroGTrustedVaultBackend implements TrustedVaultClient.Backend {
 
     private interface SharedKeyResultCallback {
         void onResult(@Nullable Status status, @Nullable SharedKeyData[] sharedKeys);
-        void onFailure();
     }
 
     private static final class SharedKeyCallbackBinder extends CallbackBinder {
@@ -526,7 +582,6 @@ final class MicroGTrustedVaultBackend implements TrustedVaultClient.Backend {
 
     private interface StatusResultCallback {
         void onResult(@Nullable Status status);
-        void onFailure();
     }
 
     private static final class KeyRetrievalCallbackBinder extends CallbackBinder {
