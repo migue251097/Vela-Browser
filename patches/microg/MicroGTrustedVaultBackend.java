@@ -295,13 +295,14 @@ final class MicroGTrustedVaultBackend implements TrustedVaultClient.Backend {
                                 0,
                                 false,
                                 null);
-                mGmsCallbacks = new GmsCallbacksBinder();
+                GmsCallbacksBinder callbacks = new GmsCallbacksBinder();
+                mGmsCallbacks = callbacks;
 
                 Parcel data = Parcel.obtain();
                 Parcel reply = Parcel.obtain();
                 try {
                     data.writeInterfaceToken(GMS_SERVICE_BROKER_DESCRIPTOR);
-                    data.writeStrongBinder(mGmsCallbacks);
+                    data.writeStrongBinder(callbacks);
                     data.writeInt(1);
                     request.writeToParcel(data, 0);
                     if (!brokerBinder.transact(
@@ -355,28 +356,26 @@ final class MicroGTrustedVaultBackend implements TrustedVaultClient.Backend {
                     return true;
                 }
 
-                data.enforceInterface(GMS_CALLBACKS_DESCRIPTOR);
                 switch (code) {
                     case IBinder.FIRST_CALL_TRANSACTION: {
+                        data.enforceInterface(GMS_CALLBACKS_DESCRIPTOR);
                         int statusCode = data.readInt();
                         IBinder service = data.readStrongBinder();
-                        if (data.readInt() != 0) {
-                            Bundle.CREATOR.createFromParcel(data);
-                        }
+                        if (data.readInt() != 0) data.setDataPosition(data.dataSize());
                         if (reply != null) reply.writeNoException();
                         onServiceReady(statusCode, service);
                         return true;
                     }
                     case IBinder.FIRST_CALL_TRANSACTION + 1: {
+                        data.enforceInterface(GMS_CALLBACKS_DESCRIPTOR);
                         int statusCode = data.readInt();
-                        if (data.readInt() != 0) {
-                            Bundle.CREATOR.createFromParcel(data);
-                        }
+                        if (data.readInt() != 0) data.setDataPosition(data.dataSize());
                         if (reply != null) reply.writeNoException();
                         if (statusCode != 0) fail();
                         return true;
                     }
                     case IBinder.FIRST_CALL_TRANSACTION + 2: {
+                        data.enforceInterface(GMS_CALLBACKS_DESCRIPTOR);
                         int statusCode = data.readInt();
                         IBinder service = data.readStrongBinder();
                         // ConnectionInfo is not shipped in Chromium's Play Services AAR.
