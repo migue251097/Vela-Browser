@@ -71,6 +71,8 @@ jobs:
         run: |
           set -euo pipefail
           grep -q 'new MicroGAccountManagerDelegate' "$SRC/components/signin/public/android/java/src/org/chromium/components/signin/AccountManagerFacadeProvider.java"
+          grep -q 'MicroGAccountManagerDelegate.isCompatibleGmsCoreInstalled' "$SRC/chrome/browser/signin/services/android/java/src/org/chromium/chrome/browser/signin/services/SigninManagerImpl.java"
+          grep -q 'public static boolean isCompatibleGmsCoreInstalled' "$SRC/components/signin/public/android/java/src/org/chromium/components/signin/MicroGAccountManagerDelegate.java"
           grep -q 'MicroGAccountManagerDelegate.java' "$SRC/components/signin/public/android/BUILD.gn"
           grep -q 'ReVancedInstanceIdReceiver' "$SRC/chrome/android/java/AndroidManifest.xml"
           grep -q 'InvalidationGcmUpstreamSender' "$SRC/chrome/android/java/AndroidManifest.xml"
