@@ -39,8 +39,121 @@ def restore(root):
         (root / rel).write_text(content, encoding="utf-8")
     return sorted(pending)
 
+
+def restore_sync_surfaces(root):
+    """Undo Bare's UI-only removals that would hide working Chromium Sync data."""
+    edits = [
+        (
+            "chrome/android/java/src/org/chromium/chrome/browser/recent_tabs/RecentTabsRowAdapter.java",
+            """        // Bare has no sync: no tabs from other devices and no sign-in card. Only what was closed
+        // on this device is listed, and an empty page says so.
+        boolean recentlyClosedGroupIsOnlyHeader = mRecentlyClosedTabsGroup.getChildrenCount() == 1;
+        if (recentlyClosedGroupIsOnlyHeader) {
+            addGroup(new EmptyStatePromoGroup());
+        }
+""",
+            """        for (ForeignSession session : mRecentTabsManager.getForeignSessions()) {
+            if (!mHasForeignDataRecorded) {
+                RecordHistogram.recordEnumeratedHistogram(
+                        "HistoryPage.OtherDevicesMenu",
+                        OtherSessionsActions.HAS_FOREIGN_DATA,
+                        OtherSessionsActions.NUM_ENTRIES);
+                mHasForeignDataRecorded = true;
+            }
+            addGroup(new ForeignSessionGroup(session));
+        }
+
+        if (mRecentTabsManager.shouldShowPromo()) {
+            addGroup(new SigninPromoGroup());
+        } else {
+            boolean recentlyClosedGroupIsOnlyHeader =
+                    mRecentlyClosedTabsGroup.getChildrenCount() == 1;
+            if (recentlyClosedGroupIsOnlyHeader) {
+                addGroup(new EmptyStatePromoGroup());
+            }
+        }
+""",
+        ),
+        (
+            "chrome/android/java/src/org/chromium/chrome/browser/recent_tabs/RecentTabsRowAdapter.java",
+            "R.string.bare_recent_tabs_empty_description",
+            "R.string.recent_tabs_sign_in_on_other_devices",
+        ),
+        (
+            "chrome/android/java/src/org/chromium/chrome/browser/tabbed_mode/HistoryItemBuilder.java",
+            "R.drawable.ic_history_24dp",
+            "R.drawable.devices_black_24dp",
+        ),
+        (
+            "chrome/browser/ui/android/strings/android_chrome_strings.grd",
+            """      <message name="IDS_RECENT_TABS_NO_TABS_EMPTY_STATE" desc="Text appearing on an empty recent tab page that indicates that recently closed tabs will appear here">
+        Tabs you close will be listed here
+      </message>
+      <message name="IDS_BARE_RECENT_TABS_EMPTY_DESCRIPTION" desc="Text on the empty recently closed page. Bare keeps nothing about tabs on other devices.">
+        Only tabs closed on this device are listed. Bare does not sync tabs between devices.
+      </message>
+""",
+            """      <message name="IDS_RECENT_TABS_NO_TABS_EMPTY_STATE" desc="Text appearing on an empty recent tab page that indicates that recently closed tabs will appear here">
+        You’ll find your recent tabs here
+      </message>
+""",
+        ),
+        (
+            "chrome/browser/ui/android/strings/android_chrome_strings.grd",
+            """      <message name="IDS_RECENT_TABS" desc="Title of the page that shows recently closed tabs. Bare has no sync, so there are no tabs from other devices. [CHAR_LIMIT=20]">
+        Recently closed
+      </message>
+""",
+            """      <message name="IDS_RECENT_TABS" desc="Text for button to show 'Recent tabs', i.e. recently closed tabs and tabs that are open on other devices [CHAR_LIMIT=20]">
+        Recent tabs
+      </message>
+""",
+        ),
+        (
+            "chrome/browser/ui/android/strings/android_chrome_strings.grd",
+            """      <message name="IDS_MENU_RECENT_TABS" desc="Menu item for opening the page that shows recently closed tabs. Bare has no sync, so there are no tabs from other devices. [CHAR_LIMIT=27]">
+        Recently closed
+      </message>
+""",
+            """      <message name="IDS_MENU_RECENT_TABS" desc="Menu item for opening the 'Recent tabs' page that shows recently closed tabs and pages the user has opened on his/her other devices. [CHAR_LIMIT=27]">
+        Recent tabs
+      </message>
+""",
+        ),
+    ]
+    changed = set()
+    for rel, old, new in edits:
+        path = root / rel
+        content = path.read_text(encoding="utf-8")
+        if new in content:
+            continue
+        count = content.count(old)
+        if count != 1:
+            raise SystemExit(
+                f"Sync UI: expected exactly one anchor in {rel}, found {count}: {old[:120]!r}"
+            )
+        path.write_text(content.replace(old, new, 1), encoding="utf-8")
+        changed.add(rel)
+
+    for rel in [
+        "chrome/android/junit/src/org/chromium/chrome/browser/recent_tabs/RecentTabsCoordinatorUnitTest.java",
+        "chrome/android/junit/src/org/chromium/chrome/browser/recent_tabs/RecentTabsPageUnitTest.java",
+    ]:
+        path = root / rel
+        content = path.read_text(encoding="utf-8")
+        updated = content.replace(
+            '    @Ignore("Bare has no sync, so there are no tabs from other devices or sign-in card")\n',
+            "",
+        )
+        if updated != content:
+            updated = updated.replace("import org.junit.Ignore;\n", "")
+            path.write_text(updated, encoding="utf-8")
+            changed.add(rel)
+    return sorted(changed)
+
+
 if __name__ == "__main__":
     root = Path(sys.argv[1]).resolve()
-    changed = restore(root)
+    changed = sorted(set(restore(root) + restore_sync_surfaces(root)))
     Path(sys.argv[2]).write_text("\n".join(changed) + "\n", encoding="utf-8")
-    print(f"Restored native account UI and routes in {len(changed)} source files.")
+    print(f"Restored native Google sign-in, Sync settings and cross-device tabs in {len(changed)} source files.")
