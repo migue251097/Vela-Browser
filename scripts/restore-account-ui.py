@@ -156,14 +156,14 @@ def restore_sync_surfaces(root):
 
 
 def adapt_extension_toolbar(root):
-    """Cap displayed pinned actions on compact layouts, without changing synced pin state."""
+    """Cap visible extension buttons on compact devices without changing pin state."""
     rel = ("chrome/browser/ui/android/toolbar/java/src/org/chromium/chrome/browser/"
            "toolbar/extensions/ExtensionActionListMediator.java")
     path = root / rel
     content = path.read_text(encoding="utf-8")
-    old = """        // O(N) for removals/no-ops; O(N^2) for reordering/insertions.
+    anchor = """        // O(N) for removals/no-ops; O(N^2) for reordering/insertions.
 """
-    new = """        // Vela: keep room for the address bar on phones. Extra pinned actions remain
+    legacy = """        // Vela: keep room for the address bar on phones. Extra pinned actions remain
         // installed and accessible via the extensions menu; do not alter synced pin state.
         int compactWidthDp = mContext.getResources().getConfiguration().screenWidthDp;
         if (compactWidthDp > 0 && compactWidthDp < 600) {
@@ -172,11 +172,33 @@ def adapt_extension_toolbar(root):
 
         // O(N) for removals/no-ops; O(N^2) for reordering/insertions.
 """
+    new = """        // Vela: cap the number of visible extension buttons on compact devices in both
+        // orientations. This only limits the displayed models; pinned IDs and Sync state stay
+        // untouched. Count the popped-out action because it is rendered in this same list.
+        int smallestWidthDp =
+                mContext.getResources().getConfiguration().smallestScreenWidthDp;
+        if (smallestWidthDp > 0 && smallestWidthDp < 600) {
+            int maxVisibleExtensions = 2;
+            boolean hasVisiblePoppedOutAction =
+                    mPoppedOutActionId != null
+                            && mCanShowPoppedOutAction
+                            && allActionIdsSet.contains(mPoppedOutActionId);
+            if (hasVisiblePoppedOutAction) {
+                maxVisibleExtensions--;
+            }
+            maxNumberOfItems = Math.min(maxNumberOfItems, maxVisibleExtensions);
+        }
+
+        // O(N) for removals/no-ops; O(N^2) for reordering/insertions.
+"""
     if new in content:
         return []
-    if content.count(old) != 1 or "int maxNumberOfItems = Integer.MAX_VALUE;" not in content:
+    if legacy in content:
+        path.write_text(content.replace(legacy, new, 1), encoding="utf-8")
+        return [rel]
+    if content.count(anchor) != 1 or "int maxNumberOfItems = Integer.MAX_VALUE;" not in content:
         raise SystemExit("Vela compact extension toolbar: expected one pinned-action limit anchor")
-    path.write_text(content.replace(old, new, 1), encoding="utf-8")
+    path.write_text(content.replace(anchor, new, 1), encoding="utf-8")
     return [rel]
 
 if __name__ == "__main__":

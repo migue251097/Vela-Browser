@@ -88,6 +88,9 @@ components/signin/public/android/java/src/org/chromium/components/signin/MicroGA
 chrome/browser/signin/services/android/java/src/org/chromium/chrome/browser/signin/services/SigninManagerImpl.java
 components/signin/core/browser/account_reconcilor.cc
 components/signin/internal/identity_manager/account_tracker_service.cc
+components/trusted_vault/android/BUILD.gn
+components/trusted_vault/android/java/src/org/chromium/components/trusted_vault/MicroGTrustedVaultBackend.java
+components/trusted_vault/android/java/src/org/chromium/components/trusted_vault/MicroGTrustedVaultBackendFactory.java
 MICROG_FILES
 
 mkdir -p out/Vela

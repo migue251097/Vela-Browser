@@ -34,6 +34,28 @@ jobs:
       - name: Start job clock
         run: echo "JOB_START=$(date +%s)" >> "$GITHUB_ENV"
       - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+      - name: Require persistent Android signing credentials
+        env:
+          VELA_SIGNING_KEYSTORE_B64: ${{ secrets.VELA_SIGNING_KEYSTORE_B64 }}
+          VELA_SIGNING_STORE_PASSWORD: ${{ secrets.VELA_SIGNING_STORE_PASSWORD }}
+          VELA_SIGNING_KEY_ALIAS: ${{ secrets.VELA_SIGNING_KEY_ALIAS }}
+          VELA_SIGNING_KEY_PASSWORD: ${{ secrets.VELA_SIGNING_KEY_PASSWORD }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          missing=()
+          for name in VELA_SIGNING_KEYSTORE_B64 VELA_SIGNING_STORE_PASSWORD VELA_SIGNING_KEY_ALIAS VELA_SIGNING_KEY_PASSWORD; do
+            if [[ -z "${!name:-}" ]]; then missing+=("$name"); fi
+          done
+          if (("${#missing[@]}")); then
+            echo "::error::Missing persistent signing secrets: ${missing[*]}. See docs/ANDROID_SIGNING.md. Stopping before Chromium compilation."
+            exit 1
+          fi
+          KEYSTORE="$RUNNER_TEMP/vela-signing-check.jks"
+          printf '%s' "$VELA_SIGNING_KEYSTORE_B64" | base64 --decode > "$KEYSTORE"
+          keytool -list -keystore "$KEYSTORE" -storepass "$VELA_SIGNING_STORE_PASSWORD" -alias "$VELA_SIGNING_KEY_ALIAS" >/dev/null
+          rm -f "$KEYSTORE"
+
       - name: Validate scripts and source overlay
         run: |
           set -euo pipefail
@@ -74,7 +96,7 @@ jobs:
           set -euo pipefail
           BASE=52bdd21723d5db0c9ab11716d38feac74828cf84
           BARE=a0765154d82db7a521e22774a4ad6c4143543582
-          KEY=$( { printf '%s\n' "$BASE" "$BARE"; sha256sum args.gn scripts/brand.py scripts/prepare-resumable.sh scripts/apply-microg.py scripts/restore-account-ui.py patches/microg/MicroGAccountManagerDelegate.java patches/microg/AndroidManifest-metadata.xml; } | sha256sum | cut -c1-16)
+          KEY=$( { printf '%s\n' "$BASE" "$BARE"; sha256sum args.gn scripts/brand.py scripts/prepare-resumable.sh scripts/apply-microg.py scripts/restore-account-ui.py patches/microg/MicroGAccountManagerDelegate.java patches/microg/MicroGTrustedVaultBackend.java patches/microg/MicroGTrustedVaultBackendFactory.java patches/microg/AndroidManifest-metadata.xml; } | sha256sum | cut -c1-16)
           echo "VELA_BUILD_KEY=$KEY" >> "$GITHUB_ENV"
           echo "Build bank key: $KEY" >> "$GITHUB_STEP_SUMMARY"
       - name: Fetch sources, restore build tree, apply Bare patches and generate Ninja files
@@ -103,6 +125,11 @@ jobs:
           echo "Partial build saved. The next runner has been dispatched." >> "$GITHUB_STEP_SUMMARY"
       - name: Sign and verify development APK
         if: env.BUILD_DONE == '1'
+        env:
+          VELA_SIGNING_KEYSTORE_B64: ${{ secrets.VELA_SIGNING_KEYSTORE_B64 }}
+          VELA_SIGNING_STORE_PASSWORD: ${{ secrets.VELA_SIGNING_STORE_PASSWORD }}
+          VELA_SIGNING_KEY_ALIAS: ${{ secrets.VELA_SIGNING_KEY_ALIAS }}
+          VELA_SIGNING_KEY_PASSWORD: ${{ secrets.VELA_SIGNING_KEY_PASSWORD }}
         run: |
           set -euo pipefail
           SRC="$VELA_WORK/chromium/src"
@@ -112,12 +139,14 @@ jobs:
           ZIPALIGN="$BUILD_TOOLS/zipalign"
           APKSIGNER="$BUILD_TOOLS/apksigner"
           AAPT="$BUILD_TOOLS/aapt"
+          KEYSTORE="$RUNNER_TEMP/vela-signing.jks"
+          trap 'rm -f "$KEYSTORE" /tmp/vela-aligned.apk' EXIT
+          printf '%s' "$VELA_SIGNING_KEYSTORE_B64" | base64 --decode > "$KEYSTORE"
+          keytool -list -keystore "$KEYSTORE" -storepass "$VELA_SIGNING_STORE_PASSWORD" -alias "$VELA_SIGNING_KEY_ALIAS" >/dev/null
           mkdir -p output
-          PASS=$(openssl rand -hex 24)
-          keytool -genkeypair -noprompt -keystore /tmp/vela-dev.jks -storepass "$PASS" -keypass "$PASS" -alias vela -dname "CN=Vela Browser Development" -keyalg RSA -keysize 3072 -validity 10000
           "$ZIPALIGN" -f -P 16 4 "$APK_IN" /tmp/vela-aligned.apk
-          "$APKSIGNER" sign --ks /tmp/vela-dev.jks --ks-key-alias vela --ks-pass "pass:$PASS" --key-pass "pass:$PASS" --out output/Vela-0.1.1-dev-arm64.apk /tmp/vela-aligned.apk
-          "$APKSIGNER" verify --verbose --print-certs output/Vela-0.1.1-dev-arm64.apk
+          "$APKSIGNER" sign --ks "$KEYSTORE" --ks-key-alias "$VELA_SIGNING_KEY_ALIAS" --ks-pass "pass:$VELA_SIGNING_STORE_PASSWORD" --key-pass "pass:$VELA_SIGNING_KEY_PASSWORD" --out output/Vela-0.1.1-dev-arm64.apk /tmp/vela-aligned.apk
+          "$APKSIGNER" verify --verbose --print-certs output/Vela-0.1.1-dev-arm64.apk | tee output/SIGNING-CERT.txt
           "$AAPT" dump badging output/Vela-0.1.1-dev-arm64.apk | head -1 | tee output/PACKAGE.txt
           grep -q "org.velabrowser.android" output/PACKAGE.txt
           unzip -l output/Vela-0.1.1-dev-arm64.apk | grep -i "ublock_origin" | head -5 | tee output/UBLOCK-CHECK.txt
@@ -127,12 +156,13 @@ jobs:
           Based on Bare Browser 2.0.10 / Chromium 158.0.8127.42.
           uBlock Origin 1.75.0 is bundled from the upstream signed CRX.
           This is a development build, not a security-audited release.
-          The signing key is temporary for this CI run; later builds will not update it in place.
-          Experimental MicroG-backed Google Sync is included but has not yet been validated on a target device.
-          It requires a compatible MicroG GmsCore installation; this is not official Chrome and does not use Google's Chrome signing key.
+          APKs are signed with the persistent Vela keystore configured in GitHub Actions secrets.
+          Future builds can update this installation only while the same keystore and alias are retained.
+          Experimental MicroG-backed Google Sync requires a compatible GmsCore installation; this is not official Chrome and does not use Google's Chrome signing key.
           NOTES
           cat output/SHA256SUMS.txt >> "$GITHUB_STEP_SUMMARY"
           cat output/PACKAGE.txt >> "$GITHUB_STEP_SUMMARY"
+          cat output/SIGNING-CERT.txt >> "$GITHUB_STEP_SUMMARY"
       - name: Upload verified development APK
         if: env.BUILD_DONE == '1'
         uses: actions/upload-artifact@v4

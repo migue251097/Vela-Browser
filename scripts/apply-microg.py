@@ -72,15 +72,31 @@ def main():
         "components/signin/internal/identity_manager/account_tracker_service.cc"
     )
 
+    trusted_vault_build = src / "components/trusted_vault/android/BUILD.gn"
+    trusted_vault_client = src / (
+        "components/trusted_vault/android/java/src/org/chromium/components/trusted_vault/"
+        "TrustedVaultClient.java"
+    )
+    trusted_vault_java_dir = src / (
+        "components/trusted_vault/android/java/src/org/chromium/components/trusted_vault"
+    )
+
     required = [
         manifest, listener, signin_build, facade_provider, signin_manager,
-        reconcilor, tracker,
+        reconcilor, tracker, trusted_vault_build, trusted_vault_client,
         overlay / "MicroGAccountManagerDelegate.java",
+        overlay / "MicroGTrustedVaultBackend.java",
+        overlay / "MicroGTrustedVaultBackendFactory.java",
         overlay / "AndroidManifest-metadata.xml",
     ]
     missing = [str(path) for path in required if not path.is_file()]
     if missing:
         raise SystemExit("MicroG port: missing required source files:\n" + "\n".join(missing))
+
+    if "ServiceLoaderUtil.maybeCreate(BackendFactory.class)" not in read(trusted_vault_client):
+        raise SystemExit(
+            "MicroG Trusted Vault: Chromium's TrustedVaultClient backend hook changed"
+        )
 
     # 1. Make the installed MicroG packages visible to PackageManager and allow
     #    their account/message interfaces to be queried.
@@ -379,7 +395,50 @@ def main():
         "MicroG account ID reconciliation",
     )
 
-    print("MicroG account, token and Sync invalidation port applied.")
+    # 7. Register a real Trusted Vault backend for Chrome Sync. The adapter talks to
+    #    MicroG-RE/ReVanced GmsCore's Folsom service (service ID 172); it does not
+    #    fake successful verification or modify Chromium's EmptyBackend globally.
+    for filename in (
+        "MicroGTrustedVaultBackend.java",
+        "MicroGTrustedVaultBackendFactory.java",
+    ):
+        source = overlay / filename
+        target = trusted_vault_java_dir / filename
+        source_content = read(source)
+        if target.exists():
+            if read(target) != source_content:
+                raise SystemExit(
+                    f"MicroG Trusted Vault source already exists with different content: {target}"
+                )
+        else:
+            write(target, source_content)
+
+    insert_after_once(
+        trusted_vault_build,
+        '    "java/src/org/chromium/components/trusted_vault/TrustedVaultClient.java",\\n',
+        (
+            '    "java/src/org/chromium/components/trusted_vault/MicroGTrustedVaultBackend.java",\\n'
+            '    "java/src/org/chromium/components/trusted_vault/MicroGTrustedVaultBackendFactory.java",\\n'
+        ),
+        "MicroGTrustedVaultBackend.java",
+        "MicroG Trusted Vault GN sources",
+    )
+    insert_after_once(
+        trusted_vault_build,
+        '    "//components/signin/public/android:java",\\n',
+        (
+            '    "$google_play_services_package:google_play_services_base_java",\\n'
+            '    "$google_play_services_package:google_play_services_basement_java",\\n'
+        ),
+        "google_play_services_basement_java",
+        "MicroG Trusted Vault GMS binder dependencies",
+    )
+
+    print("MicroG account, token, Sync invalidation and Trusted Vault key-retrieval port applied.")
+    print(
+        "Trusted Vault key retrieval uses the Folsom service subset; recovery-method enrollment "
+        "and opt-in flows remain unsupported."
+    )
     print("Note: this is a source-level port; a full APK build and device Sync test are still required.")
 
 
