@@ -21,7 +21,6 @@ import android.os.Parcelable;
 import android.os.RemoteException;
 
 import com.google.android.gms.common.api.Status;
-import com.google.android.gms.common.internal.GetServiceRequest;
 import com.google.android.gms.common.internal.safeparcel.SafeParcelReader;
 import com.google.android.gms.common.internal.safeparcel.SafeParcelWriter;
 
@@ -276,25 +275,10 @@ final class MicroGTrustedVaultBackend implements TrustedVaultClient.Backend {
                 extras.putString(KEY_SESSION_ID, UUID.randomUUID().toString());
                 extras.putBoolean(KEY_OFFER_RESET, false);
 
-                // The Play Services AAR exposes GetServiceRequest but not the generated
-                // IGmsServiceBroker/IGmsCallbacks Stub classes. Use their stable AIDL wire
-                // contract directly instead of depending on unavailable Stub types.
-                GetServiceRequest request =
-                        new GetServiceRequest(
-                                6,
-                                FOLSOM_SERVICE_ID,
-                                0,
-                                mContext.getPackageName(),
-                                null,
-                                null,
-                                extras,
-                                null,
-                                null,
-                                null,
-                                false,
-                                0,
-                                false,
-                                null);
+                // Use the public SafeParcelWriter API for the documented service-request
+                // field layout. The bundled Play Services AAR's constructor is package-private.
+                // Keep the actual caller package and leave account and authorization checks
+                // to the service provider.
                 GmsCallbacksBinder callbacks = new GmsCallbacksBinder();
                 mGmsCallbacks = callbacks;
 
@@ -304,7 +288,7 @@ final class MicroGTrustedVaultBackend implements TrustedVaultClient.Backend {
                     data.writeInterfaceToken(GMS_SERVICE_BROKER_DESCRIPTOR);
                     data.writeStrongBinder(callbacks);
                     data.writeInt(1);
-                    request.writeToParcel(data, 0);
+                    writeServiceRequest(data, mContext.getPackageName(), extras);
                     if (!brokerBinder.transact(
                             TRANSACTION_GET_GMS_SERVICE, data, reply, 0)) {
                         throw new RemoteException("GMS service broker rejected getService");
@@ -436,6 +420,19 @@ final class MicroGTrustedVaultBackend implements TrustedVaultClient.Backend {
             }
             mBound = false;
         }
+    }
+
+    private static void writeServiceRequest(Parcel dest, String packageName, Bundle extras) {
+        int header = SafeParcelWriter.beginObjectHeader(dest);
+        SafeParcelWriter.writeInt(dest, 1, 6); // protocol version
+        SafeParcelWriter.writeInt(dest, 2, FOLSOM_SERVICE_ID);
+        SafeParcelWriter.writeInt(dest, 3, 0); // client GMS version (unchanged)
+        SafeParcelWriter.writeString(dest, 4, packageName, false);
+        SafeParcelWriter.writeBundle(dest, 7, extras, false);
+        SafeParcelWriter.writeBoolean(dest, 12, false); // connection info not requested
+        SafeParcelWriter.writeInt(dest, 13, 0);
+        SafeParcelWriter.writeBoolean(dest, 14, false);
+        SafeParcelWriter.finishObjectHeader(dest, header);
     }
 
     private static @Nullable Intent findFolsomServiceIntent(Context context) {

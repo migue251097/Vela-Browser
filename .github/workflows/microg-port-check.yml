@@ -119,7 +119,7 @@ jobs:
           grep -q 'TRANSACTION_MARK_LOCAL_KEYS_AS_STALE' "$SRC/components/trusted_vault/android/java/src/org/chromium/components/trusted_vault/MicroGTrustedVaultBackend.java"
           grep -q 'GMS_SERVICE_BROKER_DESCRIPTOR' "$SRC/components/trusted_vault/android/java/src/org/chromium/components/trusted_vault/MicroGTrustedVaultBackend.java"
           grep -q 'TRANSACTION_GET_GMS_SERVICE' "$SRC/components/trusted_vault/android/java/src/org/chromium/components/trusted_vault/MicroGTrustedVaultBackend.java"
-          grep -q 'new GetServiceRequest(' "$SRC/components/trusted_vault/android/java/src/org/chromium/components/trusted_vault/MicroGTrustedVaultBackend.java"
+          grep -q 'writeServiceRequest(data, mContext.getPackageName(), extras)' "$SRC/components/trusted_vault/android/java/src/org/chromium/components/trusted_vault/MicroGTrustedVaultBackend.java"
           grep -q 'Promise::reject' "$SRC/components/trusted_vault/android/java/src/org/chromium/components/trusted_vault/MicroGTrustedVaultBackend.java"
           grep -q 'smallestScreenWidthDp' "$SRC/chrome/browser/ui/android/toolbar/java/src/org/chromium/chrome/browser/toolbar/extensions/ExtensionActionListMediator.java"
           grep -q 'maxVisibleExtensions--' "$SRC/chrome/browser/ui/android/toolbar/java/src/org/chromium/chrome/browser/toolbar/extensions/ExtensionActionListMediator.java"
