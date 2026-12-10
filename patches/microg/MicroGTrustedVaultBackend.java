@@ -85,9 +85,15 @@ final class MicroGTrustedVaultBackend implements TrustedVaultClient.Backend {
                                     (status, sharedKeys) -> {
                                         if (status == null || !status.isSuccess()
                                                 || sharedKeys == null) {
+                                            Log.w(TAG, "Folsom getKeyMaterial returned status="
+                                                    + (status == null ? "null" : status.getStatusCode())
+                                                    + ", sharedKeys="
+                                                    + (sharedKeys == null ? "null" : sharedKeys.length));
                                             callback.onSuccess(Collections.emptyList());
                                             return;
                                         }
+                                        Log.i(TAG, "Folsom getKeyMaterial returned "
+                                                + sharedKeys.length + " shared keys");
 
                                         List<SharedKeyData> ordered = new ArrayList<>();
                                         for (SharedKeyData key : sharedKeys) {
@@ -129,8 +135,13 @@ final class MicroGTrustedVaultBackend implements TrustedVaultClient.Backend {
                                         @Nullable PendingIntent pendingIntent =
                                                 status == null ? null : status.getResolution();
                                         if (pendingIntent == null) {
+                                            Log.w(TAG, "Folsom startUxFlow returned no recovery "
+                                                    + "PendingIntent; status="
+                                                    + (status == null ? "null" : status.getStatusCode()));
                                             callback.onFailure();
                                         } else {
+                                            Log.i(TAG, "Folsom startUxFlow returned a key-retrieval "
+                                                    + "PendingIntent");
                                             callback.onSuccess(pendingIntent);
                                         }
                                     },
@@ -307,9 +318,12 @@ final class MicroGTrustedVaultBackend implements TrustedVaultClient.Backend {
         private void onServiceReady(int statusCode, @Nullable IBinder service) {
             if (!mServiceReady.compareAndSet(false, true)) return;
             if (statusCode != 0 || service == null || mCompleted.get()) {
+                Log.w(TAG, "Folsom service broker rejected the request; status=" + statusCode
+                        + ", service=" + (service != null));
                 fail();
                 return;
             }
+            Log.i(TAG, "Folsom key-retrieval service connected");
             try {
                 mOperation.execute(
                         service,
@@ -467,6 +481,8 @@ final class MicroGTrustedVaultBackend implements TrustedVaultClient.Backend {
                 Intent intent = new Intent(candidate[i]).setPackage(packageName);
                 try {
                     if (packageManager.resolveService(intent, 0) != null) {
+                        Log.i(TAG, "Found Folsom provider " + packageName
+                                + " using action " + candidate[i]);
                         return intent;
                     }
                 } catch (SecurityException e) {
