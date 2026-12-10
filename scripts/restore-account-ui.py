@@ -151,7 +151,7 @@ def restore_sync_surfaces(root):
             updated = updated.replace("import org.junit.Ignore;\n", "")
             path.write_text(updated, encoding="utf-8")
             changed.add(rel)
-    return sorted(changed)
+    return sorted(set(changed))
 
 
 
@@ -206,6 +206,37 @@ def adapt_extension_toolbar(root):
 def ensure_bottom_home_button(root):
     """Enable the mobile bottom toolbar and Home action for existing Vela profiles."""
     edits = [
+        (
+            "chrome/browser/ui/android/bottombar/java/src/org/chromium/chrome/browser/ui/bottombar/BottomBarConfigUtils.java",
+            """    public static boolean isMinimalLayout() {
+        if (sMinimalLayout == null) {
+            sMinimalLayout =
+                    ChromeSharedPreferences.getInstance()
+                            .readBoolean(ChromePreferenceKeys.BARE_MINIMAL_LAYOUT, false);
+        }
+        return sMinimalLayout;
+    }
+""",
+            """    public static boolean isMinimalLayout() {
+        // Run before caching the layout: ToolbarPhone can query this before the bottom bar.
+        if (!ChromeSharedPreferences.getInstance()
+                .readBoolean(VELA_BOTTOM_BAR_HOME_MIGRATION_PREF, false)) {
+            ChromeSharedPreferences.getInstance()
+                    .writeBoolean(ChromePreferenceKeys.BOTTOM_BAR_ENABLED, true);
+            ChromeSharedPreferences.getInstance()
+                    .writeBoolean(ChromePreferenceKeys.BARE_MINIMAL_LAYOUT, false);
+            ChromeSharedPreferences.getInstance()
+                    .writeBoolean(VELA_BOTTOM_BAR_HOME_MIGRATION_PREF, true);
+        }
+        if (sMinimalLayout == null) {
+            sMinimalLayout =
+                    ChromeSharedPreferences.getInstance()
+                            .readBoolean(ChromePreferenceKeys.BARE_MINIMAL_LAYOUT, false);
+        }
+        return sMinimalLayout;
+    }
+""",
+        ),
         (
             "chrome/browser/ui/android/bottombar/java/src/org/chromium/chrome/browser/ui/bottombar/BottomBarConfigUtils.java",
             """    public static boolean isBottomBarEnabled(Context context) {
