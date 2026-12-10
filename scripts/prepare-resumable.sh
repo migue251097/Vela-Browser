@@ -41,15 +41,23 @@ NEW_BANK=$(gh api "repos/$GITHUB_REPOSITORY/releases?per_page=100" --jq '.[] | s
 if [[ -n "$NEW_BANK" ]]; then
     bash "$ROOT/scripts/bank.sh" restore android "$PWD" Vela
 else
-    # The previous source-overlay revision may have banked a large incremental
-    # Chromium tree under its own key. Reuse it before falling back to the seed.
-    PREVIOUS_BUILD_KEY=dbbc015c78e376db
-    PREVIOUS_BANK=$(gh api "repos/$GITHUB_REPOSITORY/releases?per_page=100" --jq '.[] | select(.draft and .tag_name=="banking-android-'"$PREVIOUS_BUILD_KEY"'") | .id')
-    if [[ -n "$PREVIOUS_BANK" ]]; then
-        echo "[bank] restoring previous Vela overlay tree $PREVIOUS_BUILD_KEY"
+    # Reuse the newest preserved Chromium tree, even when several overlay
+    # revisions have changed the build-bank key. Never fall back to a clean seed.
+    PREVIOUS_BUILD_KEY=$(gh api "repos/$GITHUB_REPOSITORY/releases?per_page=100" --jq '
+        [.[] | select(.draft
+            and (.tag_name | startswith("banking-android-"))
+            and any(.assets[]?; .name | endswith("-vol-000.tar.zst")))
+         | {tag: .tag_name, updated: .updated_at}]
+        | sort_by(.updated)
+        | last
+        | (.tag // "")
+        | sub("^banking-android-"; "")
+    ')
+    if [[ -n "$PREVIOUS_BUILD_KEY" ]]; then
+        echo "[bank] restoring newest preserved Vela overlay tree $PREVIOUS_BUILD_KEY"
         VELA_BUILD_KEY="$PREVIOUS_BUILD_KEY" bash "$ROOT/scripts/bank.sh" restore android "$PWD" Vela
     else
-        echo "::error::No completed incremental Vela bank '$PREVIOUS_BUILD_KEY' is available. Refusing to start a seed rebuild."
+        echo "::error::No preserved incremental Vela bank is available. Refusing to start a seed rebuild."
         exit 1
     fi
 fi
