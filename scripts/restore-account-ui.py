@@ -299,6 +299,36 @@ def ensure_bottom_home_button(root):
         changed.append(rel)
     return sorted(set(changed))
 
+def ensure_visible_home_action(root):
+    """Assign Home in the resolved bar, even when an older profile chose other actions."""
+    rel = (
+        "chrome/browser/ui/android/bottombar/java/src/org/chromium/chrome/browser/ui/"
+        "bottombar/BareToolbarLayout.java"
+    )
+    path = root / rel
+    content = path.read_text(encoding="utf-8")
+    old = """        return resolved;
+    }
+"""
+    new = """        // Vela: keep Home available even on an upgraded/customized five-slot bar.
+        // Preserve the sidebar, new tab, tab switcher and menu. If neither configurable
+        // slot already holds Home, use the secondary slot (normally Incognito).
+        boolean hasHome = false;
+        for (int action : resolved) {
+            if (action == ActionId.HOME_BUTTON) hasHome = true;
+        }
+        if (!hasHome) resolved[BareToolbarSlot.EXTRA] = ActionId.HOME_BUTTON;
+        return resolved;
+    }
+"""
+    if new in content:
+        return []
+    if content.count(old) != 1:
+        raise SystemExit("Vela Home placement: expected one resolved-layout return")
+    path.write_text(content.replace(old, new, 1), encoding="utf-8")
+    return [rel]
+
+
 if __name__ == "__main__":
     root = Path(sys.argv[1]).resolve()
     changed = sorted(
@@ -307,6 +337,7 @@ if __name__ == "__main__":
             + restore_sync_surfaces(root)
             + adapt_extension_toolbar(root)
             + ensure_bottom_home_button(root)
+            + ensure_visible_home_action(root)
         )
     )
     Path(sys.argv[2]).write_text("\n".join(changed) + "\n", encoding="utf-8")
