@@ -469,6 +469,8 @@ final class MicroGTrustedVaultBackend implements TrustedVaultClient.Backend {
         String[][] candidates = {
             {
                 "app.revanced.android.gms",
+                // MicroG-RE 7.6.0 declares ${basePackageName}.android.gms.auth...
+                "app.revanced.android.gms.auth.key.retrieval.service.START",
                 "app.revanced.android.android.gms.auth.key.retrieval.service.START",
                 "app.revanced.android.gms.android.gms.auth.key.retrieval.service.START",
                 "com.google.android.gms.auth.key.retrieval.service.START"

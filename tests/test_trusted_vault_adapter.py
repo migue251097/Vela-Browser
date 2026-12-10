@@ -18,6 +18,11 @@ class TrustedVaultAdapterSourceTest(unittest.TestCase):
         self.assertIn("TRANSACTION_MARK_LOCAL_KEYS_AS_STALE", self.source)
         self.assertIn("TRANSACTION_START_UX_FLOW", self.source)
 
+    def test_resolves_morphe_microg_re_and_legacy_folsom_actions(self):
+        self.assertIn('"app.revanced.android.gms.auth.key.retrieval.service.START"', self.source)
+        self.assertIn('"com.google.android.gms.auth.key.retrieval.service.START"', self.source)
+        self.assertIn("new Intent(candidate[i]).setPackage(packageName)", self.source)
+
     def test_uses_microg_re_folsom_bundle_keys(self):
         self.assertIn('KEY_SECURITY_DOMAIN = "SECURITY_DOMAIN"', self.source)
         self.assertIn('KEY_SESSION_ID = "SESSION_ID"', self.source)
