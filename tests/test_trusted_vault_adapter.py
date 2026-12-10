@@ -18,6 +18,19 @@ class TrustedVaultAdapterSourceTest(unittest.TestCase):
         self.assertIn("TRANSACTION_MARK_LOCAL_KEYS_AS_STALE", self.source)
         self.assertIn("TRANSACTION_START_UX_FLOW", self.source)
 
+    def test_uses_microg_re_folsom_bundle_keys(self):
+        self.assertIn('KEY_SECURITY_DOMAIN = "SECURITY_DOMAIN"', self.source)
+        self.assertIn('KEY_SESSION_ID = "SESSION_ID"', self.source)
+        self.assertIn('KEY_OFFER_RESET = "OFFER_RESET"', self.source)
+        self.assertNotIn('KEY_SECURITY_DOMAIN = "securityDomain"', self.source)
+        self.assertNotIn('KEY_SESSION_ID = "sessionId"', self.source)
+        self.assertNotIn('KEY_OFFER_RESET = "offerReset"', self.source)
+
+    def test_logs_key_retrieval_results_without_account_data(self):
+        self.assertIn("Folsom getKeyMaterial returned", self.source)
+        self.assertIn("Folsom startUxFlow returned", self.source)
+        self.assertIn("Folsom key-retrieval service connected", self.source)
+
     def test_uses_stable_gms_service_broker_aidl_transaction(self):
         self.assertIn("GMS_SERVICE_BROKER_DESCRIPTOR", self.source)
         self.assertIn("GMS_CALLBACKS_DESCRIPTOR", self.source)
