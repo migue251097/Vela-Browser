@@ -198,5 +198,17 @@ class RestoreSyncSurfacesTest(unittest.TestCase):
 
         self.assertEqual([], MODULE.ensure_bottom_home_button(self.root))
 
+    def test_resolved_mobile_bar_places_home_if_missing(self):
+        rel = (
+            "chrome/browser/ui/android/bottombar/java/src/org/chromium/chrome/browser/ui/"
+            "bottombar/BareToolbarLayout.java"
+        )
+        self.write(rel, "        return resolved;\n    }\n")
+        self.assertEqual([rel], MODULE.ensure_visible_home_action(self.root))
+        result = (self.root / rel).read_text(encoding="utf-8")
+        self.assertIn("if (action == ActionId.HOME_BUTTON) hasHome = true;", result)
+        self.assertIn("if (!hasHome) resolved[BareToolbarSlot.EXTRA] = ActionId.HOME_BUTTON;", result)
+        self.assertEqual([], MODULE.ensure_visible_home_action(self.root))
+
 if __name__ == "__main__":
     unittest.main()
