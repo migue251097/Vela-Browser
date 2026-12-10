@@ -180,6 +180,7 @@ class RestoreSyncSurfacesTest(unittest.TestCase):
         bottom = (self.root / bottom_rel).read_text(encoding="utf-8")
         self.assertIn("vela_bottom_bar_home_migrated_v1", bottom)
         self.assertIn("ChromePreferenceKeys.BOTTOM_BAR_ENABLED, true", bottom)
+        self.assertIn("ChromePreferenceKeys.BARE_MINIMAL_LAYOUT, false", bottom)
 
         homepage = (self.root / homepage_rel).read_text(encoding="utf-8")
         self.assertIn("vela_home_button_migrated_v1", homepage)
