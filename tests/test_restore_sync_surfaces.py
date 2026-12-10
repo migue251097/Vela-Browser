@@ -150,5 +150,42 @@ class RestoreSyncSurfacesTest(unittest.TestCase):
         self.assertEqual([], MODULE.adapt_extension_toolbar(self.root))
 
 
+
+    def test_bottom_home_button_is_enabled_for_existing_profiles_once(self):
+        bottom_rel = (
+            "chrome/browser/ui/android/bottombar/java/src/org/chromium/chrome/browser/ui/"
+            "bottombar/BottomBarConfigUtils.java"
+        )
+        homepage_rel = (
+            "chrome/android/java/src/org/chromium/chrome/browser/homepage/HomepageManager.java"
+        )
+        self.write(
+            bottom_rel,
+            """    public static boolean isBottomBarEnabled(Context context) {
+        return isBottomBarEligible(context) && isBottomBarUserEnabled();
+    }
+""",
+        )
+        self.write(
+            homepage_rel,
+            """    private HomepageManager() {
+        mSharedPreferencesManager = ChromeSharedPreferences.getInstance();
+        mHomepageStateListeners = new ObserverList<>();
+""",
+        )
+
+        changed = MODULE.ensure_bottom_home_button(self.root)
+        self.assertEqual(sorted([bottom_rel, homepage_rel]), changed)
+
+        bottom = (self.root / bottom_rel).read_text(encoding="utf-8")
+        self.assertIn("vela_bottom_bar_home_migrated_v1", bottom)
+        self.assertIn("ChromePreferenceKeys.BOTTOM_BAR_ENABLED, true", bottom)
+
+        homepage = (self.root / homepage_rel).read_text(encoding="utf-8")
+        self.assertIn("vela_home_button_migrated_v1", homepage)
+        self.assertIn("ChromePreferenceKeys.HOMEPAGE_ENABLED, true", homepage)
+
+        self.assertEqual([], MODULE.ensure_bottom_home_button(self.root))
+
 if __name__ == "__main__":
     unittest.main()
