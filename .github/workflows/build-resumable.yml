@@ -2,7 +2,14 @@ name: Vela resumable Chromium build
 on:
   push:
     branches: [feature/microg-sync-158]
-    paths: [.github/workflows/build-resumable.yml]
+    paths:
+      - .github/workflows/build-resumable.yml
+      - args.gn
+      - scripts/brand.py
+      - scripts/apply-microg.py
+      - scripts/prepare-resumable.sh
+      - scripts/restore-account-ui.py
+      - patches/microg/**
   workflow_dispatch:
     inputs:
       mode:
@@ -58,7 +65,8 @@ jobs:
           echo "sha256=$fingerprint" >> "$GITHUB_OUTPUT"
           echo "Signing certificate SHA-256: $fingerprint" >> "$GITHUB_STEP_SUMMARY"
   build:
-    if: github.event_name == 'workflow_dispatch' && inputs.mode == 'package'
+    # Build on reviewed source changes; manual runs still support signing-only checks.
+    if: github.event_name == 'push' || (github.event_name == 'workflow_dispatch' && inputs.mode == 'package')
     needs: signing-preflight
     runs-on: ubuntu-24.04
     timeout-minutes: 350
