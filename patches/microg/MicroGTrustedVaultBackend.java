@@ -28,6 +28,8 @@ import org.chromium.base.ContextUtils;
 import org.chromium.base.Log;
 import org.chromium.base.Promise;
 import org.chromium.base.ThreadUtils;
+import org.chromium.base.task.PostTask;
+import org.chromium.base.task.TaskTraits;
 import org.chromium.build.annotations.NullMarked;
 import org.chromium.build.annotations.Nullable;
 import org.chromium.components.signin.base.CoreAccountInfo;
@@ -257,13 +259,13 @@ final class MicroGTrustedVaultBackend implements TrustedVaultClient.Backend {
 
         void bind() {
             ThreadUtils.assertOnUiThread();
-            Intent intent = findFolsomServiceIntent(mContext);
-            if (intent == null) {
-                Log.w(TAG, "No compatible Folsom key-retrieval service was found");
-                fail();
-                return;
-            }
             try {
+                Intent intent = findFolsomServiceIntent(mContext);
+                if (intent == null) {
+                    Log.w(TAG, "No compatible Folsom key-retrieval service was found");
+                    fail();
+                    return;
+                }
                 mBound = mContext.bindService(intent, this, Context.BIND_AUTO_CREATE);
                 if (!mBound) {
                     Log.w(TAG, "Binding to the Folsom key-retrieval service failed");
@@ -271,14 +273,20 @@ final class MicroGTrustedVaultBackend implements TrustedVaultClient.Backend {
                     return;
                 }
                 mHandler.postDelayed(mTimeout, CONNECTION_TIMEOUT_MS);
-            } catch (SecurityException e) {
-                Log.w(TAG, "Binding to the Folsom key-retrieval service was denied", e);
+            } catch (RuntimeException e) {
+                Log.w(TAG, "Unable to discover or bind the Folsom service", e);
                 fail();
             }
         }
 
         @Override
         public void onServiceConnected(ComponentName name, IBinder brokerBinder) {
+            // ServiceConnection runs on Android's main thread. Never block it on Binder IPC.
+            PostTask.postTask(TaskTraits.USER_VISIBLE_MAY_BLOCK,
+                    () -> requestFolsomService(brokerBinder));
+        }
+
+        private void requestFolsomService(IBinder brokerBinder) {
             if (mCompleted.get()) return;
             try {
                 Bundle extras = new Bundle();
@@ -324,6 +332,13 @@ final class MicroGTrustedVaultBackend implements TrustedVaultClient.Backend {
                 return;
             }
             Log.i(TAG, "Folsom key-retrieval service connected");
+            // Do not run nested synchronous IPC from a Binder callback.
+            PostTask.postTask(TaskTraits.USER_VISIBLE_MAY_BLOCK,
+                    () -> executeFolsomOperation(service));
+        }
+
+        private void executeFolsomOperation(IBinder service) {
+            if (mCompleted.get()) return;
             try {
                 mOperation.execute(
                         service,
