@@ -223,6 +223,8 @@ def ensure_bottom_home_button(root):
             ChromeSharedPreferences.getInstance()
                     .writeBoolean(ChromePreferenceKeys.BOTTOM_BAR_ENABLED, true);
             ChromeSharedPreferences.getInstance()
+                    .writeBoolean(ChromePreferenceKeys.BARE_MINIMAL_LAYOUT, false);
+            ChromeSharedPreferences.getInstance()
                     .writeBoolean(VELA_BOTTOM_BAR_HOME_MIGRATION_PREF, true);
         }
         return isBottomBarEligible(context) && isBottomBarUserEnabled();
