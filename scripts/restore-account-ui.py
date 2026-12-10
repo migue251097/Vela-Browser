@@ -297,7 +297,7 @@ def ensure_bottom_home_button(root):
             )
         path.write_text(content.replace(old, new, 1), encoding="utf-8")
         changed.append(rel)
-    return sorted(changed)
+    return sorted(set(changed))
 
 if __name__ == "__main__":
     root = Path(sys.argv[1]).resolve()
