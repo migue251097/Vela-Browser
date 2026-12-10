@@ -201,8 +201,83 @@ def adapt_extension_toolbar(root):
     path.write_text(content.replace(anchor, new, 1), encoding="utf-8")
     return [rel]
 
+
+
+def ensure_bottom_home_button(root):
+    """Enable the mobile bottom toolbar and Home action for existing Vela profiles."""
+    edits = [
+        (
+            "chrome/browser/ui/android/bottombar/java/src/org/chromium/chrome/browser/ui/bottombar/BottomBarConfigUtils.java",
+            """    public static boolean isBottomBarEnabled(Context context) {
+        return isBottomBarEligible(context) && isBottomBarUserEnabled();
+    }
+""",
+            """    private static final String VELA_BOTTOM_BAR_HOME_MIGRATION_PREF =
+            "vela_bottom_bar_home_migrated_v1";
+
+    public static boolean isBottomBarEnabled(Context context) {
+        // One-time migration: Vela now exposes its mobile navigation at the bottom.
+        // Preserve the user's ability to change this setting after the migration.
+        if (!ChromeSharedPreferences.getInstance()
+                .readBoolean(VELA_BOTTOM_BAR_HOME_MIGRATION_PREF, false)) {
+            ChromeSharedPreferences.getInstance()
+                    .writeBoolean(ChromePreferenceKeys.BOTTOM_BAR_ENABLED, true);
+            ChromeSharedPreferences.getInstance()
+                    .writeBoolean(VELA_BOTTOM_BAR_HOME_MIGRATION_PREF, true);
+        }
+        return isBottomBarEligible(context) && isBottomBarUserEnabled();
+    }
+""",
+        ),
+        (
+            "chrome/android/java/src/org/chromium/chrome/browser/homepage/HomepageManager.java",
+            """    private HomepageManager() {
+        mSharedPreferencesManager = ChromeSharedPreferences.getInstance();
+        mHomepageStateListeners = new ObserverList<>();
+""",
+            """    private static final String VELA_HOME_BUTTON_MIGRATION_PREF =
+            "vela_home_button_migrated_v1";
+
+    private HomepageManager() {
+        mSharedPreferencesManager = ChromeSharedPreferences.getInstance();
+        // Make the bottom-bar Home action usable on profiles created by earlier Vela builds.
+        // This runs once; the user can disable the homepage again from Settings afterwards.
+        if (!mSharedPreferencesManager.readBoolean(
+                VELA_HOME_BUTTON_MIGRATION_PREF, false)) {
+            mSharedPreferencesManager.writeBoolean(ChromePreferenceKeys.HOMEPAGE_ENABLED, true);
+            mSharedPreferencesManager.writeBoolean(VELA_HOME_BUTTON_MIGRATION_PREF, true);
+        }
+        mHomepageStateListeners = new ObserverList<>();
+""",
+        ),
+    ]
+    changed = []
+    for rel, old, new in edits:
+        path = root / rel
+        content = path.read_text(encoding="utf-8")
+        if new in content:
+            continue
+        count = content.count(old)
+        if count != 1:
+            raise SystemExit(
+                f"Bottom Home button: expected exactly one anchor in {rel}, found {count}"
+            )
+        path.write_text(content.replace(old, new, 1), encoding="utf-8")
+        changed.append(rel)
+    return sorted(changed)
+
 if __name__ == "__main__":
     root = Path(sys.argv[1]).resolve()
-    changed = sorted(set(restore(root) + restore_sync_surfaces(root) + adapt_extension_toolbar(root)))
+    changed = sorted(
+        set(
+            restore(root)
+            + restore_sync_surfaces(root)
+            + adapt_extension_toolbar(root)
+            + ensure_bottom_home_button(root)
+        )
+    )
     Path(sys.argv[2]).write_text("\n".join(changed) + "\n", encoding="utf-8")
-    print(f"Restored native Google sign-in, Sync settings and cross-device tabs in {len(changed)} source files.")
+    print(
+        f"Restored Google sign-in, Sync, cross-device tabs and the bottom Home button "
+        f"in {len(changed)} source files."
+    )
