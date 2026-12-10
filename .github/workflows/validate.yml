@@ -1,7 +1,7 @@
 name: Validate Vela source
 on:
   push:
-    branches: [main]
+    branches: [main, feature/microg-sync-158]
   workflow_dispatch:
 permissions:
   contents: read
@@ -13,7 +13,9 @@ jobs:
       - name: Test source overlay
         run: |
           python3 -m unittest discover -s tests -v
-          bash -n scripts/build.sh
+          python3 -m py_compile scripts/apply-microg.py scripts/restore-account-ui.py scripts/brand.py
+          bash -n scripts/build.sh scripts/bank.sh scripts/restamp.sh scripts/prepare-resumable.sh scripts/compile-resumable.sh
+          git diff --check
       - name: Report baseline runner resources
         run: |
           df -h /
